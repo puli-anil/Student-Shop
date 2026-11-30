@@ -3,6 +3,7 @@ import { Header } from './components/Header.js';
 import { CategoryStrip } from './components/CategoryStrip.js';
 import { MobileNav } from './components/MobileNav.js';
 import { AuthModal } from './components/AuthModal.js';
+import { Footer } from './components/Footer.js';
 
 import { HomePage } from './pages/HomePage.js';
 import { BrowsePage } from './pages/BrowsePage.js';
@@ -127,6 +128,11 @@ export const App = () => {
         onOpenAuthModal: () => setShowAuthModal(true)
       })
     ),
+
+    e(Footer, {
+      onNavigate: handleNavigate,
+      onSelectCategory: handleSelectCategory
+    }),
 
     e(MobileNav, {
       activeRoute,

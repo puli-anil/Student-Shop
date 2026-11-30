@@ -271,52 +271,6 @@ export const HomePage = ({ onNavigate, onSelectCategory, onSelectListing, onOpen
           })
         )
       )
-    ),
-
-    /* ============================================================== */
-    /* FOOTER (MIDNIGHT BLACK + ELECTRIC COBALT + ACID LIME)          */
-    /* ============================================================== */
-    e('footer', { className: "bg-gradient-to-t from-[#04060C] to-[#0C1220] border border-[#1A2640] text-stone-300 rounded-3xl p-6 sm:p-8 mt-12 space-y-6 shadow-2xl" },
-      e('div', { className: "grid grid-cols-1 md:grid-cols-4 gap-6 text-xs" },
-        e('div', { className: "space-y-3" },
-          e('div', { className: "flex items-center gap-2" },
-            e('div', { className: "w-8 h-8 rounded-xl bg-[#0052FF] flex items-center justify-center text-[#CCFF00] font-display font-black text-lg shadow-md" }, 'SS'),
-            e('span', { className: "font-display font-black text-xl text-white" }, 'Student', e('span', { className: "text-[#CCFF00]" }, 'Shop'))
-          ),
-          e('p', { className: "text-stone-400 text-[11px] leading-relaxed" },
-            'Hyperlocal classifieds network for Indian engineering college campuses. Buy, sell, rent, and sort hostel life directly with verified peers.'
-          )
-        ),
-        e('div', null,
-          e('h4', { className: "font-bold text-[#CCFF00] uppercase tracking-wider mb-2.5" }, 'Marketplace Drops'),
-          e('ul', { className: "space-y-1.5 text-stone-400" },
-            e('li', null, e('button', { onClick: () => { onSelectCategory('books-notes'); onNavigate('browse'); }, className: "hover:text-white transition-colors" }, 'Books & Notes')),
-            e('li', null, e('button', { onClick: () => { onSelectCategory('calci-drafters'); onNavigate('browse'); }, className: "hover:text-white transition-colors" }, 'Calci & Drafters')),
-            e('li', null, e('button', { onClick: () => { onSelectCategory('cycles'); onNavigate('browse'); }, className: "hover:text-white transition-colors" }, 'Cycles & Transport')),
-            e('li', null, e('button', { onClick: () => { onSelectCategory('hostel-essentials'); onNavigate('browse'); }, className: "hover:text-white transition-colors" }, 'Hostel Essentials'))
-          )
-        ),
-        e('div', null,
-          e('h4', { className: "font-bold text-[#CCFF00] uppercase tracking-wider mb-2.5" }, 'Campus Portals'),
-          e('ul', { className: "space-y-1.5 text-stone-400" },
-            e('li', null, e('button', { onClick: () => onNavigate('roommates'), className: "hover:text-white transition-colors" }, 'Roommate Finder')),
-            e('li', null, e('button', { onClick: () => onNavigate('lost-found'), className: "hover:text-white transition-colors" }, 'Lost & Found')),
-            e('li', null, e('button', { onClick: () => onNavigate('services'), className: "hover:text-white transition-colors" }, 'Peer Tutoring & CAD')),
-            e('li', null, e('button', { onClick: () => onNavigate('post'), className: "hover:text-white transition-colors" }, 'Post Free Ad (Verified OTP)'))
-          )
-        ),
-        e('div', null,
-          e('h4', { className: "font-bold text-blue-400 uppercase tracking-wider mb-2.5" }, 'Verified Campus Hub'),
-          e('div', { className: "p-3 rounded-xl bg-[#060911] border border-[#1A2640] space-y-1" },
-            e('div', { className: "font-bold text-white text-xs" }, campus.fullName),
-            e('div', { className: "text-[10px] text-stone-400" }, `${campus.city} Campus Hub`),
-            e('div', { className: "text-[10px] text-[#CCFF00] font-semibold pt-1" }, `● ${allCampusListings.length} Active Listings Synced`)
-          ),
-          e('div', { className: "text-stone-500 text-[10px] mt-3" },
-            '© 2026 Student Shop • Built for Engineering Colleges'
-          )
-        )
-      )
     )
 
   );
