@@ -115,6 +115,11 @@ export const Icon = ({ name, className = 'w-5 h-5', ...props }) => {
         e('line', { x1: "21", x2: "16", y1: "20", y2: "20" }), e('line', { x1: "12", x2: "3", y1: "20", y2: "20" }),
         e('line', { x1: "14", x2: "14", y1: "2", y2: "6" }), e('line', { x1: "8", x2: "8", y1: "10", y2: "14" }), e('line', { x1: "16", x2: "16", y1: "18", y2: "22" })
       );
+    case 'Plus':
+      return e('svg', iconProps,
+        e('line', { x1: "12", x2: "12", y1: "5", y2: "19" }),
+        e('line', { x1: "5", x2: "19", y1: "12", y2: "12" })
+      );
     case 'PlusCircle':
       return e('svg', iconProps,
         e('circle', { cx: "12", cy: "12", r: "10" }), e('line', { x1: "12", x2: "12", y1: "8", y2: "16" }), e('line', { x1: "8", x2: "16", y1: "12", y2: "12" })
@@ -135,9 +140,29 @@ export const Icon = ({ name, className = 'w-5 h-5', ...props }) => {
       return e('svg', iconProps,
         e('path', { d: "M7.9 20A9 9 0 1 0 4 16.1L2 22Z" })
       );
+    case 'Mail':
+      return e('svg', iconProps,
+        e('rect', { width: "20", height: "16", x: "2", y: "4", rx: "2" }),
+        e('path', { d: "m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" })
+      );
+    case 'Send':
+      return e('svg', iconProps,
+        e('path', { d: "m22 2-7 20-4-9-9-4Z" }),
+        e('path', { d: "M22 2 11 13" })
+      );
+    case 'UploadCloud':
+      return e('svg', iconProps,
+        e('path', { d: "M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" }),
+        e('path', { d: "M12 12v9" }),
+        e('path', { d: "m16 16-4-4-4 4" })
+      );
     case 'X':
       return e('svg', iconProps,
         e('line', { x1: "18", x2: "6", y1: "6", y2: "18" }), e('line', { x1: "6", x2: "18", y1: "6", y2: "18" })
+      );
+    case 'ChevronLeft':
+      return e('svg', iconProps,
+        e('polyline', { points: "15 18 9 12 15 6" })
       );
     case 'ChevronRight':
       return e('svg', iconProps,
@@ -146,6 +171,10 @@ export const Icon = ({ name, className = 'w-5 h-5', ...props }) => {
     case 'ChevronDown':
       return e('svg', iconProps,
         e('polyline', { points: "6 9 12 15 18 9" })
+      );
+    case 'ArrowRight':
+      return e('svg', iconProps,
+        e('line', { x1: "5", x2: "19", y1: "12", y2: "12" }), e('polyline', { points: "12 5 19 12 12 19" })
       );
     case 'ArrowLeft':
       return e('svg', iconProps,

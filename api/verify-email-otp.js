@@ -16,6 +16,7 @@ module.exports = async function handler(req, res) {
 
   if (req.method !== 'POST') {
     res.statusCode = 405;
+    res.setHeader('Content-Type', 'application/json');
     return res.end(JSON.stringify({ success: false, error: 'Method Not Allowed' }));
   }
 

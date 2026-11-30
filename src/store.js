@@ -7,89 +7,110 @@ const STORAGE_KEYS = {
   USER: 'campusflow_user',
   LISTINGS: 'campusflow_listings',
   FAVORITES: 'campusflow_favorites',
-  PINGS: 'campusflow_pings'
+  PINGS: 'campusflow_pings',
+  REGISTERED_USERS: 'registered_users'
 };
+
+const DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80';
+const DEFAULT_LISTING_IMG = 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=800&q=80';
+
+function safeReadJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (err) {
+    return fallback;
+  }
+}
+
+function safeWriteJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (err) {
+    console.warn(`Local storage write notice for ${key}:`, err.message);
+  }
+}
+
+async function hashPassword(password) {
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const buffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(password));
+      return Array.from(new Uint8Array(buffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch (e) {}
+  return password;
+}
 
 export class CampusStore {
   constructor() {
     this.listeners = new Set();
-    
-    // Load persisted state or default to R.V.R. & J.C. College of Engineering (#1 campus)
+
+    // Load persisted campus or default to R.V.R. & J.C. College of Engineering (#1 campus)
     const savedCampusId = localStorage.getItem(STORAGE_KEYS.CAMPUS);
     const defaultCampus = CAMPUSES.find(c => c.id === 'rvr-jc') || CAMPUSES[0];
     this.selectedCampus = (savedCampusId && savedCampusId !== 'rit-chennai' && CAMPUSES.find(c => c.id === savedCampusId)) || defaultCampus;
     localStorage.setItem(STORAGE_KEYS.CAMPUS, this.selectedCampus.id);
-    
+
     this.selectedHostel = localStorage.getItem(STORAGE_KEYS.HOSTEL) || 'All Hostels';
-    
-    const savedUser = localStorage.getItem(STORAGE_KEYS.USER);
-    this.currentUser = savedUser ? JSON.parse(savedUser) : null; // null = guest
+
+    this.currentUser = safeReadJson(STORAGE_KEYS.USER, null);
     if (this.currentUser && this.currentUser.email) {
       this.currentUser.name = this.currentUser.email;
     }
 
-    const savedListings = localStorage.getItem(STORAGE_KEYS.LISTINGS);
-    let parsedListings = savedListings ? JSON.parse(savedListings) : [];
-    
-    // Always ensure RVR & JC seed items exist in the listings array
-    const rvrSeedItems = SEED_LISTINGS.filter(l => l.campus === 'rvr-jc');
-    const existingRvrIds = new Set(parsedListings.filter(l => l.campus === 'rvr-jc').map(l => l.id));
-    
-    rvrSeedItems.forEach(item => {
-      if (!existingRvrIds.has(item.id)) {
-        parsedListings.unshift(item);
-      }
-    });
-
-    if (parsedListings.length === 0) {
-      parsedListings = SEED_LISTINGS;
+    let parsedListings = safeReadJson(STORAGE_KEYS.LISTINGS, []);
+    if (!Array.isArray(parsedListings) || parsedListings.length === 0) {
+      parsedListings = [...SEED_LISTINGS];
+    } else {
+      const rvrSeedItems = SEED_LISTINGS.filter(l => l.campus === 'rvr-jc');
+      const existingRvrIds = new Set(parsedListings.filter(l => l.campus === 'rvr-jc').map(l => l.id));
+      rvrSeedItems.forEach(item => {
+        if (!existingRvrIds.has(item.id)) {
+          parsedListings.unshift(item);
+        }
+      });
     }
 
     this.listings = parsedListings;
-    localStorage.setItem(STORAGE_KEYS.LISTINGS, JSON.stringify(this.listings));
+    safeWriteJson(STORAGE_KEYS.LISTINGS, this.listings);
 
-    const savedFavs = localStorage.getItem(STORAGE_KEYS.FAVORITES);
-    this.favorites = savedFavs ? JSON.parse(savedFavs) : [];
+    this.favorites = safeReadJson(STORAGE_KEYS.FAVORITES, []);
+    this.pings = safeReadJson(STORAGE_KEYS.PINGS, []);
 
-    const savedPings = localStorage.getItem(STORAGE_KEYS.PINGS);
-    this.pings = savedPings ? JSON.parse(savedPings) : [];
-
-    // Trigger async sync with live Supabase database
     this.syncWithSupabase();
   }
 
   async syncWithSupabase() {
     try {
-      // Fetch live listings from Supabase table
       const { data: dbListings, error } = await supabase
         .from('listings')
         .select('*')
         .order('created_at', { ascending: false });
 
-      if (!error && dbListings && dbListings.length > 0) {
-        // Merge RVR seed items with DB listings to ensure RVR products are always available
-        const rvrSeedItems = SEED_LISTINGS.filter(l => l.campus === 'rvr-jc');
-        const dbRvrIds = new Set(dbListings.filter(l => l.campus === 'rvr-jc').map(l => l.id));
-        
-        let merged = [...dbListings];
-        rvrSeedItems.forEach(item => {
-          if (!dbRvrIds.has(item.id)) {
-            merged.push(item);
-          }
-        });
+      if (!error && Array.isArray(dbListings)) {
+        if (dbListings.length > 0) {
+          const rvrSeedItems = SEED_LISTINGS.filter(l => l.campus === 'rvr-jc');
+          const dbRvrIds = new Set(dbListings.filter(l => l.campus === 'rvr-jc').map(l => l.id));
+          const merged = [...dbListings];
+          rvrSeedItems.forEach(item => {
+            if (!dbRvrIds.has(item.id)) merged.push(item);
+          });
 
-        this.listings = merged;
-        localStorage.setItem(STORAGE_KEYS.LISTINGS, JSON.stringify(merged));
-        this.notify();
-      } else if (!error && dbListings && dbListings.length === 0) {
-        // Auto-seed initial listings into Supabase database if empty
-        const { seedSupabaseData } = await import('./seedDatabase.js');
-        await seedSupabaseData();
-        const { data: seeded } = await supabase.from('listings').select('*').order('created_at', { ascending: false });
-        if (seeded && seeded.length > 0) {
-          this.listings = seeded;
-          localStorage.setItem(STORAGE_KEYS.LISTINGS, JSON.stringify(seeded));
+          this.listings = merged;
+          safeWriteJson(STORAGE_KEYS.LISTINGS, merged);
           this.notify();
+        } else {
+          const { seedSupabaseData } = await import('./seedDatabase.js');
+          await seedSupabaseData();
+          const { data: seeded } = await supabase
+            .from('listings')
+            .select('*')
+            .order('created_at', { ascending: false });
+          if (seeded && seeded.length > 0) {
+            this.listings = seeded;
+            safeWriteJson(STORAGE_KEYS.LISTINGS, seeded);
+            this.notify();
+          }
         }
       }
     } catch (err) {
@@ -126,10 +147,11 @@ export class CampusStore {
 
   async sendEmailOtp(email) {
     try {
+      const normalizedEmail = (email || '').toLowerCase().trim();
       const res = await fetch('/api/send-email-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email })
+        body: JSON.stringify({ email: normalizedEmail })
       });
       const data = await res.json();
 
@@ -137,9 +159,8 @@ export class CampusStore {
         return { success: false, error: data.error || 'Failed to send OTP email.' };
       }
 
-      // Store serverless verification token & expiration
       this.pendingOtp = {
-        email: email.toLowerCase().trim(),
+        email: normalizedEmail,
         token: data.token,
         expiresAt: data.expiresAt
       };
@@ -152,7 +173,7 @@ export class CampusStore {
 
   async verifyEmailOtp(email, otpCode) {
     try {
-      const normalizedEmail = email.toLowerCase().trim();
+      const normalizedEmail = (email || '').toLowerCase().trim();
       const payload = {
         email: normalizedEmail,
         otp: (otpCode || '').trim()
@@ -181,38 +202,37 @@ export class CampusStore {
     }
   }
 
+  _saveUserSession(user) {
+    const regUsers = safeReadJson(STORAGE_KEYS.REGISTERED_USERS, []);
+    const filtered = regUsers.filter(u => u.email !== user.email);
+    filtered.push(user);
+    safeWriteJson(STORAGE_KEYS.REGISTERED_USERS, filtered);
+
+    this.currentUser = user;
+    safeWriteJson(STORAGE_KEYS.USER, user);
+    this.notify();
+  }
+
   async signup(name, email, password, collegeName, rollNo) {
     try {
       const normalizedEmail = email.toLowerCase().trim();
-      let passHash = password;
-      try {
-        if (typeof crypto !== 'undefined' && crypto.subtle) {
-          const buffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(password));
-          passHash = Array.from(new Uint8Array(buffer)).map(b => b.toString(16).padStart(2, '0')).join('');
-        }
-      } catch (e) {}
+      const passHash = await hashPassword(password);
 
       const user = {
         id: 'usr_' + Date.now(),
-        name: normalizedEmail, // Profile name set as email account
+        name: normalizedEmail,
         email: normalizedEmail,
         college_name: collegeName || this.selectedCampus.fullName,
-        roll_no: rollNo || 'REG-' + Math.floor(100000 + Math.random()*900000),
+        roll_no: rollNo || 'REG-' + Math.floor(100000 + Math.random() * 900000),
         hostel: this.selectedCampus.hostels[0],
         campus: this.selectedCampus.id,
         year: 'Verified Student',
-        avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80',
+        avatar: DEFAULT_AVATAR,
         verified: true,
-        password: password
+        password
       };
 
-      // 1. Save user to Supabase Cloud Profiles Table
       try {
-        const avatarMeta = JSON.stringify({
-          url: user.avatar,
-          pass: passHash
-        });
-
         await supabase.from('profiles').upsert([{
           id: user.id,
           name: user.name,
@@ -222,22 +242,14 @@ export class CampusStore {
           hostel: user.hostel,
           campus: user.campus,
           year: 'Verified Student',
-          avatar: avatarMeta,
+          avatar: JSON.stringify({ url: user.avatar, pass: passHash }),
           verified: true
         }]);
       } catch (err) {
         console.warn('Supabase cloud profile save notice:', err);
       }
 
-      // 2. Save user to local storage for quick login on this device
-      const regUsers = JSON.parse(localStorage.getItem('registered_users') || '[]');
-      const filtered = regUsers.filter(u => u.email !== normalizedEmail);
-      filtered.push(user);
-      localStorage.setItem('registered_users', JSON.stringify(filtered));
-
-      this.currentUser = user;
-      localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
-      this.notify();
+      this._saveUserSession(user);
       return { success: true, user };
     } catch (err) {
       return { success: false, error: err.message };
@@ -247,25 +259,19 @@ export class CampusStore {
   async login(email, password) {
     try {
       const normalizedEmail = email.toLowerCase().trim();
-      let inputPassHash = password;
-      try {
-        if (typeof crypto !== 'undefined' && crypto.subtle) {
-          const buffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(password));
-          inputPassHash = Array.from(new Uint8Array(buffer)).map(b => b.toString(16).padStart(2, '0')).join('');
-        }
-      } catch (e) {}
+      const inputPassHash = await hashPassword(password);
 
-      // 1. Check registered users in local storage first
-      const regUsers = JSON.parse(localStorage.getItem('registered_users') || '[]');
-      let registeredUser = regUsers.find(u => u.email === normalizedEmail);
+      // 1. Check locally saved users first
+      const regUsers = safeReadJson(STORAGE_KEYS.REGISTERED_USERS, []);
+      const registeredUser = regUsers.find(u => u.email === normalizedEmail);
 
       if (registeredUser) {
         if (registeredUser.password && registeredUser.password !== password) {
           return { success: false, error: 'Wrong email or password. Please check your password or reset it.' };
         }
-        registeredUser.name = registeredUser.email; // Profile name set as email account
+        registeredUser.name = registeredUser.email;
         this.currentUser = registeredUser;
-        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(registeredUser));
+        safeWriteJson(STORAGE_KEYS.USER, registeredUser);
         this.notify();
         return { success: true, user: registeredUser };
       }
@@ -294,61 +300,54 @@ export class CampusStore {
 
           const restoredUser = {
             id: p.id,
-            name: p.email || normalizedEmail, // Profile name set as email account
+            name: p.email || normalizedEmail,
             email: p.email || normalizedEmail,
             college_name: p.college_name || this.selectedCampus.fullName,
             roll_no: p.roll_no || 'REG-STUDENT',
             hostel: p.hostel || this.selectedCampus.hostels[0],
             campus: p.campus || this.selectedCampus.id,
             year: 'Verified Student',
-            avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80',
+            avatar: DEFAULT_AVATAR,
             verified: true,
-            password: password
+            password
           };
 
-          // Save to local storage for future fast logins
-          regUsers.push(restoredUser);
-          localStorage.setItem('registered_users', JSON.stringify(regUsers));
-
-          this.currentUser = restoredUser;
-          localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(restoredUser));
-          this.notify();
+          this._saveUserSession(restoredUser);
           return { success: true, user: restoredUser };
         }
       } catch (err) {
         console.warn('Supabase cloud profile check notice:', err);
       }
 
-      // 3. Check preset initial demo users
-      let demoUser = INITIAL_USERS.find(u => u.email.toLowerCase() === normalizedEmail);
+      // 3. Check preset demo users
+      const demoUser = INITIAL_USERS.find(u => u.email.toLowerCase() === normalizedEmail);
       if (demoUser) {
         if (password !== 'password123') {
           return { success: false, error: 'Wrong email or password. Please try again.' };
         }
-        demoUser.name = demoUser.email; // Profile name set as email account
-        this.currentUser = demoUser;
-        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(demoUser));
+        const sessionUser = { ...demoUser, name: demoUser.email };
+        this.currentUser = sessionUser;
+        safeWriteJson(STORAGE_KEYS.USER, sessionUser);
         this.notify();
-        return { success: true, user: demoUser };
+        return { success: true, user: sessionUser };
       }
 
-      // 4. User is NOT found
-      return { 
-        success: false, 
-        error: 'Wrong email or password. Account not found. Please click "Create Student Account" to sign up.' 
+      return {
+        success: false,
+        error: 'Wrong email or password. Account not found. Please sign up first.'
       };
     } catch (err) {
       return { success: false, error: err.message };
     }
   }
 
-  async loginWithGoogle(emailInput, nameInput) {
+  async loginWithGoogle(emailInput) {
     try {
       const googleEmail = (emailInput || 'pulianil72@gmail.com').toLowerCase().trim();
 
       const googleUser = {
         id: 'google_usr_' + Date.now(),
-        name: googleEmail, // Profile name set as email account
+        name: googleEmail,
         email: googleEmail,
         college_name: this.selectedCampus.fullName,
         roll_no: 'REG-GOOGLE-VERIFIED',
@@ -356,16 +355,15 @@ export class CampusStore {
         student_type: 'Day Scholar',
         campus: this.selectedCampus.id,
         year: 'Verified Student',
-        avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80',
+        avatar: DEFAULT_AVATAR,
         verified: true,
         auth_provider: 'google'
       };
 
-      // Sync Google user into Supabase cloud profiles table
       try {
         await supabase.from('profiles').upsert([{
           id: googleUser.id,
-          name: googleEmail, // Profile name set as email account
+          name: googleEmail,
           email: googleEmail,
           college_name: googleUser.college_name,
           roll_no: googleUser.roll_no,
@@ -379,16 +377,7 @@ export class CampusStore {
         console.warn('Google profile cloud save notice:', err);
       }
 
-      // Register Google user in local storage
-      const regUsers = JSON.parse(localStorage.getItem('registered_users') || '[]');
-      const filtered = regUsers.filter(u => u.email !== googleUser.email);
-      filtered.push(googleUser);
-      localStorage.setItem('registered_users', JSON.stringify(filtered));
-
-      this.currentUser = googleUser;
-      localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(googleUser));
-      this.notify();
-
+      this._saveUserSession(googleUser);
       return { success: true, user: googleUser };
     } catch (err) {
       return { success: false, error: err.message };
@@ -398,15 +387,8 @@ export class CampusStore {
   async resetPassword(email, newPassword) {
     try {
       const normalizedEmail = email.toLowerCase().trim();
-      let passHash = newPassword;
-      try {
-        if (typeof crypto !== 'undefined' && crypto.subtle) {
-          const buffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(newPassword));
-          passHash = Array.from(new Uint8Array(buffer)).map(b => b.toString(16).padStart(2, '0')).join('');
-        }
-      } catch (e) {}
+      const passHash = await hashPassword(newPassword);
 
-      // 1. Update Supabase Cloud Profiles Table
       try {
         const { data: cloudProfiles, error } = await supabase
           .from('profiles')
@@ -414,34 +396,27 @@ export class CampusStore {
           .eq('email', normalizedEmail);
 
         if (!error && cloudProfiles && cloudProfiles.length > 0) {
-          const p = cloudProfiles[0];
           let currentMeta = {};
           try {
-            currentMeta = JSON.parse(p.avatar || '{}');
+            currentMeta = JSON.parse(cloudProfiles[0].avatar || '{}');
           } catch (e) {}
 
           currentMeta.pass = passHash;
-          const updatedAvatar = JSON.stringify(currentMeta);
-
           await supabase
             .from('profiles')
-            .update({ avatar: updatedAvatar })
+            .update({ avatar: JSON.stringify(currentMeta) })
             .eq('email', normalizedEmail);
         } else {
-          // If profile wasn't in Supabase yet, create it with new password
           await supabase.from('profiles').upsert([{
             id: 'usr_' + Date.now(),
-            name: normalizedEmail, // Profile name set as email account
+            name: normalizedEmail,
             email: normalizedEmail,
             college_name: this.selectedCampus.fullName,
             roll_no: 'REG-VERIFIED',
             hostel: this.selectedCampus.hostels[0],
             campus: this.selectedCampus.id,
             year: 'Verified Student',
-            avatar: JSON.stringify({
-              url: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80',
-              pass: passHash
-            }),
+            avatar: JSON.stringify({ url: DEFAULT_AVATAR, pass: passHash }),
             verified: true
           }]);
         }
@@ -449,12 +424,11 @@ export class CampusStore {
         console.warn('Supabase password reset profile update notice:', err);
       }
 
-      // 2. Update local storage registered users
-      const regUsers = JSON.parse(localStorage.getItem('registered_users') || '[]');
-      let user = regUsers.find(u => u.email === normalizedEmail);
-      if (user) {
-        user.password = newPassword;
-        user.name = normalizedEmail;
+      const regUsers = safeReadJson(STORAGE_KEYS.REGISTERED_USERS, []);
+      const existing = regUsers.find(u => u.email === normalizedEmail);
+      if (existing) {
+        existing.password = newPassword;
+        existing.name = normalizedEmail;
       } else {
         regUsers.push({
           id: 'usr_' + Date.now(),
@@ -465,18 +439,17 @@ export class CampusStore {
           hostel: this.selectedCampus.hostels[0],
           campus: this.selectedCampus.id,
           year: 'Verified Student',
-          avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80',
+          avatar: DEFAULT_AVATAR,
           verified: true,
           password: newPassword
         });
       }
-      localStorage.setItem('registered_users', JSON.stringify(regUsers));
+      safeWriteJson(STORAGE_KEYS.REGISTERED_USERS, regUsers);
 
-      // 3. Update current user if currently logged in
       if (this.currentUser && this.currentUser.email === normalizedEmail) {
         this.currentUser.password = newPassword;
         this.currentUser.name = normalizedEmail;
-        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(this.currentUser));
+        safeWriteJson(STORAGE_KEYS.USER, this.currentUser);
       }
 
       this.notify();
@@ -505,7 +478,7 @@ export class CampusStore {
     } else {
       this.favorites.push(listingId);
     }
-    localStorage.setItem(STORAGE_KEYS.FAVORITES, JSON.stringify(this.favorites));
+    safeWriteJson(STORAGE_KEYS.FAVORITES, this.favorites);
     this.notify();
     return true;
   }
@@ -517,19 +490,25 @@ export class CampusStore {
   async sendPing(listingId, note) {
     if (!this.currentUser) return null;
     const ping = {
+      id: 'png_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
       listing_id: listingId,
       from_user_name: this.currentUser.email || this.currentUser.name,
       from_hostel: this.currentUser.hostel || 'Hostel',
-      note: note,
+      note,
       created_at: new Date().toISOString()
     };
 
     this.pings.push(ping);
-    localStorage.setItem(STORAGE_KEYS.PINGS, JSON.stringify(this.pings));
-    
-    // Save ping to Supabase table
+    safeWriteJson(STORAGE_KEYS.PINGS, this.pings);
+
     try {
-      await supabase.from('pings').insert([ping]);
+      await supabase.from('pings').insert([{
+        listing_id: ping.listing_id,
+        from_user_name: ping.from_user_name,
+        from_hostel: ping.from_hostel,
+        note: ping.note,
+        created_at: ping.created_at
+      }]);
     } catch (e) {
       console.warn('Ping save warning:', e);
     }
@@ -540,7 +519,7 @@ export class CampusStore {
 
   async addListing(newListingData) {
     if (!this.currentUser) return null;
-    
+
     const uniqueId = 'ad_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
     const newListing = {
       id: uniqueId,
@@ -554,7 +533,7 @@ export class CampusStore {
       campus: this.selectedCampus.id,
       hostel: newListingData.hostel || this.selectedCampus.hostels[0],
       city: this.selectedCampus.city,
-      image_url: newListingData.image_url || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=800&q=80',
+      image_url: newListingData.image_url || DEFAULT_LISTING_IMG,
       featured: Boolean(newListingData.featured),
       listing_kind: newListingData.listing_kind || 'marketplace',
       extra: newListingData.extra || {},
@@ -563,22 +542,14 @@ export class CampusStore {
       created_at: new Date().toISOString()
     };
 
-    // Save to local array immediately at the top
-    if (newListing.featured) {
-      this.listings.unshift(newListing);
-    } else {
-      this.listings.unshift(newListing);
-    }
-    localStorage.setItem(STORAGE_KEYS.LISTINGS, JSON.stringify(this.listings));
+    this.listings.unshift(newListing);
+    safeWriteJson(STORAGE_KEYS.LISTINGS, this.listings);
     this.notify();
 
-    // Push live to Supabase table with unique ID
     try {
-      const { data, error } = await supabase.from('listings').insert([newListing]).select();
+      const { error } = await supabase.from('listings').insert([newListing]);
       if (error) {
         console.error('Supabase listing insert error:', error);
-      } else if (data && data[0] && data[0].id) {
-        newListing.id = data[0].id;
       }
     } catch (err) {
       console.error('Supabase post error:', err);
@@ -590,7 +561,7 @@ export class CampusStore {
   async deleteListing(listingId) {
     if (!this.currentUser) return false;
     this.listings = this.listings.filter(l => l.id !== listingId);
-    localStorage.setItem(STORAGE_KEYS.LISTINGS, JSON.stringify(this.listings));
+    safeWriteJson(STORAGE_KEYS.LISTINGS, this.listings);
     this.notify();
 
     try {
@@ -606,6 +577,10 @@ export class CampusStore {
 
     if (result.length === 0) {
       result = SEED_LISTINGS.filter(l => l.campus === this.selectedCampus.id);
+    }
+
+    if (filters.featuredOnly) {
+      result = result.filter(l => l.featured);
     }
 
     if (this.selectedHostel && this.selectedHostel !== 'All Hostels') {
@@ -629,27 +604,27 @@ export class CampusStore {
     }
 
     if (filters.minPrice !== undefined && filters.minPrice !== '') {
-      result = result.filter(l => l.price >= Number(filters.minPrice));
+      result = result.filter(l => Number(l.price) >= Number(filters.minPrice));
     }
 
     if (filters.maxPrice !== undefined && filters.maxPrice !== '') {
-      result = result.filter(l => l.price <= Number(filters.maxPrice));
+      result = result.filter(l => Number(l.price) <= Number(filters.maxPrice));
     }
 
     if (filters.query) {
       const q = filters.query.toLowerCase();
-      result = result.filter(l => 
-        l.title.toLowerCase().includes(q) || 
-        l.description.toLowerCase().includes(q) ||
-        l.category.toLowerCase().includes(q) ||
-        l.hostel.toLowerCase().includes(q)
+      result = result.filter(l =>
+        (l.title || '').toLowerCase().includes(q) ||
+        (l.description || '').toLowerCase().includes(q) ||
+        (l.category || '').toLowerCase().includes(q) ||
+        (l.hostel || '').toLowerCase().includes(q)
       );
     }
 
     if (filters.sort === 'price-low') {
-      result.sort((a, b) => a.price - b.price);
+      result.sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
     } else if (filters.sort === 'price-high') {
-      result.sort((a, b) => b.price - a.price);
+      result.sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
     } else {
       result.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
     }

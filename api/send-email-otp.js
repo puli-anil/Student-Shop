@@ -11,6 +11,14 @@ function sendTlsEmail(toEmail, otpCode) {
     const client = tls.connect(465, 'smtp.gmail.com', { timeout: 10000 }, () => {});
 
     let step = 0;
+    let settled = false;
+    const finish = (err) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve({ success: true });
+    };
+
     const userB64 = Buffer.from(GMAIL_USER).toString('base64');
     const passB64 = Buffer.from(GMAIL_APP_PASSWORD).toString('base64');
 
@@ -61,16 +69,18 @@ function sendTlsEmail(toEmail, otpCode) {
       } else if (step === 8 && msg.startsWith('250')) {
         step = 9;
         client.write('QUIT\r\n');
-        resolve({ success: true });
+        client.end();
+        finish();
       } else if (msg.startsWith('5')) {
-        reject(new Error(msg.trim()));
+        client.end();
+        finish(new Error(msg.trim()));
       }
     });
 
-    client.on('error', (err) => reject(err));
+    client.on('error', (err) => finish(err));
     client.on('timeout', () => {
       client.destroy();
-      reject(new Error('SMTP connection timed out after 10s'));
+      finish(new Error('SMTP connection timed out after 10s'));
     });
   });
 }
@@ -91,6 +101,7 @@ module.exports = async function handler(req, res) {
 
   if (req.method !== 'POST') {
     res.statusCode = 405;
+    res.setHeader('Content-Type', 'application/json');
     return res.end(JSON.stringify({ success: false, error: 'Method Not Allowed' }));
   }
 

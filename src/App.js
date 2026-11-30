@@ -22,11 +22,11 @@ export const App = () => {
   const [searchQuery, setSearchQuery] = React.useState('');
   const [selectedListingId, setSelectedListingId] = React.useState(null);
   const [showAuthModal, setShowAuthModal] = React.useState(false);
-  const [campus, setCampus] = React.useState(store.selectedCampus);
+  const [, setStoreTick] = React.useState(0);
 
   React.useEffect(() => {
     return store.subscribe(() => {
-      setCampus(store.selectedCampus);
+      setStoreTick(t => t + 1);
     });
   }, []);
 
@@ -56,7 +56,7 @@ export const App = () => {
     setActiveRoute('browse');
   };
 
-  return e('div', { className: "min-h-screen bg-[#F4F1EA] text-stone-900 font-sans flex flex-col antialiased selection:bg-[#3D7A6E] selection:text-white" },
+  return e('div', { className: "min-h-screen bg-[#060911] text-slate-100 font-sans flex flex-col antialiased selection:bg-[#CCFF00] selection:text-[#060911]" },
     
     e(Header, {
       activeRoute,

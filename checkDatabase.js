@@ -9,11 +9,11 @@ const env = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : '';
 const config = {};
 env.split('\n').forEach(line => {
   const [k, ...v] = line.split('=');
-  if (k && v) config[k.trim()] = v.join('=').trim().replace(/^["']|["']$/g, '');
+  if (k && v.length) config[k.trim()] = v.join('=').trim().replace(/^["']|["']$/g, '');
 });
 
-const SUPABASE_URL = config.SUPABASE_URL || 'https://btvogucxbrsbgscrcdub.supabase.co';
-const SUPABASE_ANON_KEY = config.SUPABASE_ANON_KEY || 'sb_publishable_-w6Nk-Ho8AM5MGVYcjQMMQ_be6PybrV';
+const SUPABASE_URL = config.SUPABASE_URL || 'https://nwoqmravjqbobjqjitua.supabase.co';
+const SUPABASE_ANON_KEY = config.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im53b3FtcmF2anFib2JqcWppdHVhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4OTA0MjAsImV4cCI6MjEwNzQ2NjQyMH0.VcYJDQQLYHw73mIMXvhALtYEhg4AnxXXyfDpzWOex4Y';
 const GMAIL_USER = config.GMAIL_USER || 'pulianil72@gmail.com';
 const GMAIL_PASS = (config.GMAIL_APP_PASSWORD || 'xvcd adrx ggle sgkn').replace(/\s+/g, '');
 
@@ -32,7 +32,7 @@ async function checkSupabase() {
   console.log('\n☁️  2. TESTING SUPABASE CLOUD DATABASE:');
   try {
     const url = new URL(SUPABASE_URL + '/rest/v1/listings?select=count');
-    await new Promise((resolve, reject) => {
+    await new Promise((resolve) => {
       const req = https.request(url, {
         method: 'GET',
         headers: {
@@ -53,21 +53,12 @@ async function checkSupabase() {
         });
       });
       req.on('error', err => {
-        if (err.code === 'ENOTFOUND') {
-          console.log(`   ⏸️  SUPABASE PROJECT IS PAUSED (DNS ENOTFOUND)`);
-          console.log(`   👉 Free Supabase projects pause after 7 days of inactivity.`);
-          console.log(`   👉 TO RESTORE IN 1 MINUTE:`);
-          console.log(`      1. Go to https://supabase.com/dashboard`);
-          console.log(`      2. Click on your project ("btvogucxbrsbgscrcdub")`);
-          console.log(`      3. Click the "Restore project" button!`);
-        } else {
-          console.log(`   ⚠️  Supabase Connection Notice: ${err.message}`);
-        }
+        console.log(`   ⚠️  Supabase Connection Notice: ${err.message}`);
         resolve();
       });
       req.on('timeout', () => {
         req.destroy();
-        console.log(`   ⚠️  Supabase request timed out after 5s.`);
+        console.log('   ⚠️  Supabase request timed out after 5s.');
         resolve();
       });
       req.end();
@@ -82,6 +73,13 @@ function checkSmtp() {
     console.log('\n📧 3. TESTING GMAIL SMTP TLS CONNECTION (smtp.gmail.com:465):');
     const client = tls.connect(465, 'smtp.gmail.com', { timeout: 8000 }, () => {});
     let step = 0;
+    let done = false;
+    const finish = () => {
+      if (!done) {
+        done = true;
+        resolve();
+      }
+    };
     const userB64 = Buffer.from(GMAIL_USER).toString('base64');
     const passB64 = Buffer.from(GMAIL_PASS).toString('base64');
 
@@ -104,23 +102,23 @@ function checkSmtp() {
         console.log('   ✅ Real verification codes can be dispatched to any student email!');
         client.write('QUIT\r\n');
         client.end();
-        resolve();
+        finish();
       } else if (msg.startsWith('5')) {
         console.log(`   ❌ Gmail SMTP Error: ${msg.trim()}`);
         client.end();
-        resolve();
+        finish();
       }
     });
 
     client.on('error', err => {
       console.log(`   ❌ Gmail SMTP Socket Error: ${err.message}`);
-      resolve();
+      finish();
     });
 
     client.on('timeout', () => {
       client.destroy();
       console.log('   ⚠️  Gmail SMTP Timeout after 8s');
-      resolve();
+      finish();
     });
   });
 }
@@ -131,7 +129,7 @@ async function main() {
 
   console.log('\n📦 4. DATABASE SEED DATA IN STORAGE:');
   try {
-    const { CAMPUSES, SEED_LISTINGS } = require('./src/seedData.js');
+    const { CAMPUSES, SEED_LISTINGS } = await import('./src/seedData.js');
     const rvrItems = SEED_LISTINGS.filter(l => l.campus === 'rvr-jc');
     console.log(`   - Default College:    ${CAMPUSES[0].fullName} (${CAMPUSES[0].city})`);
     console.log(`   - RVR & JC Items:     ${rvrItems.length} active campus listings`);

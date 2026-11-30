@@ -1,6 +1,7 @@
 import React from 'react';
 import { Icon } from './Icons.js';
 import { store } from '../store.js';
+import { formatTimeAgo, formatPrice } from '../utils/formatters.js';
 
 const e = React.createElement;
 
@@ -25,59 +26,59 @@ export const ListingCard = ({ listing, onSelect, onFavoriteClick }) => {
   const getKindBadge = () => {
     switch (listing.listing_kind) {
       case 'roommate':
-        return e('span', { className: "bg-purple-100 text-purple-800 text-xs px-2 py-0.5 rounded-full font-semibold" }, 'Roommate');
+        return e('span', { className: "bg-purple-950/60 border border-purple-500/50 text-purple-300 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider" }, 'Roommate');
       case 'lostfound':
         return listing.extra?.status === 'LOST' 
-          ? e('span', { className: "bg-red-100 text-red-800 text-xs px-2 py-0.5 rounded-full font-semibold" }, 'Lost')
-          : e('span', { className: "bg-emerald-100 text-emerald-800 text-xs px-2 py-0.5 rounded-full font-semibold" }, 'Found');
+          ? e('span', { className: "bg-red-950/60 border border-red-500/50 text-red-300 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider" }, 'Lost')
+          : e('span', { className: "bg-emerald-950/60 border border-emerald-500/50 text-emerald-300 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider" }, 'Found');
       case 'service':
-        return e('span', { className: "bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded-full font-semibold" }, 'Service');
+        return e('span', { className: "bg-blue-950/60 border border-blue-500/50 text-blue-300 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider" }, 'Service');
       default:
-        return listing.condition ? e('span', { className: "bg-stone-100 text-stone-700 text-xs px-2 py-0.5 rounded-full font-medium" }, listing.condition) : null;
+        return listing.condition ? e('span', { className: "bg-[#0052FF]/20 border border-[#0052FF]/40 text-blue-300 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider" }, listing.condition) : null;
     }
   };
 
   return e('div', {
     onClick: () => onSelect && onSelect(listing),
-    className: "bg-[#FFFDF8] border border-[#E2DDD3] rounded-xl overflow-hidden shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 cursor-pointer group flex flex-col h-full"
+    className: "bg-[#0C1220] border border-[#1A2640] rounded-2xl overflow-hidden shadow-lg card-cyber hover:border-[#3874FF]/80 cursor-pointer group flex flex-col h-full"
   },
-    e('div', { className: "relative aspect-[4/3] bg-stone-100 overflow-hidden" },
+    e('div', { className: "relative aspect-[4/3] bg-[#060911] overflow-hidden" },
       e('img', {
         src: listing.image_url,
         alt: listing.title,
         className: "w-full h-full object-cover group-hover:scale-105 transition-transform duration-300",
         loading: "lazy"
       }),
-      listing.featured && e('div', { className: "absolute top-2 left-2 bg-amber-400 text-stone-900 text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wider flex items-center gap-1 shadow-sm" },
-        e(Icon, { name: "Sparkles", className: "w-3 h-3 text-stone-900 fill-amber-400" }),
+      listing.featured && e('div', { className: "absolute top-2 left-2 bg-[#CCFF00] text-[#060911] text-[10px] font-black px-2 py-0.5 rounded uppercase tracking-wider flex items-center gap-1 shadow-md" },
+        e(Icon, { name: "Sparkles", className: "w-3 h-3 text-[#060911] fill-[#060911]" }),
         'Featured'
       ),
       e('button', {
         onClick: handleHeartClick,
         'aria-label': "Save listing",
-        className: `absolute top-2 right-2 p-2 rounded-full backdrop-blur-md transition-all shadow-sm ${isFav ? 'bg-rose-500 text-white' : 'bg-white/80 hover:bg-white text-stone-600 hover:text-rose-500'}`
+        className: `absolute top-2 right-2 p-2 rounded-full backdrop-blur-md transition-all shadow-md active:scale-125 border ${isFav ? 'bg-rose-600 border-rose-500 text-white' : 'bg-[#060911]/80 hover:bg-[#060911] border-[#1A2640] text-stone-300 hover:text-rose-400'}`
       },
         e(Icon, { name: "Heart", className: `w-4 h-4 ${isFav ? 'fill-white' : ''}` })
       )
     ),
-    e('div', { className: "p-3.5 flex flex-col flex-1 justify-between gap-2" },
+    e('div', { className: "p-4 flex flex-col flex-1 justify-between gap-3" },
       e('div', null,
-        e('div', { className: "flex items-baseline justify-between gap-1 mb-1" },
-          e('h4', { className: "font-display font-bold text-lg text-[#102A27] tracking-tight" },
-            listing.price_label || (listing.price > 0 ? `₹ ${listing.price.toLocaleString('en-IN')}` : 'Free / Contact')
+        e('div', { className: "flex items-baseline justify-between gap-1 mb-1.5" },
+          e('h4', { className: "font-display font-black text-xl text-[#CCFF00] tracking-tight" },
+            formatPrice(listing.price, listing.price_label)
           ),
           getKindBadge()
         ),
-        e('h3', { className: "font-sans font-medium text-stone-800 text-sm line-clamp-2 leading-snug group-hover:text-[#3D7A6E] transition-colors" },
+        e('h3', { className: "font-sans font-medium text-stone-200 text-sm line-clamp-2 leading-snug group-hover:text-white transition-colors" },
           listing.title
         )
       ),
-      e('div', { className: "pt-2 border-t border-stone-100 flex items-center justify-between text-xs text-[#5C6B68]" },
-        e('div', { className: "flex items-center gap-1 font-medium text-stone-600 truncate max-w-[65%]" },
-          e(Icon, { name: "Building2", className: "w-3.5 h-3.5 text-[#3D7A6E] shrink-0" }),
+      e('div', { className: "pt-2.5 border-t border-[#1A2640] flex items-center justify-between text-xs text-stone-400" },
+        e('div', { className: "flex items-center gap-1 font-medium text-stone-300 truncate max-w-[65%]" },
+          e(Icon, { name: "Building2", className: "w-3.5 h-3.5 text-[#3874FF] shrink-0" }),
           e('span', { className: "truncate" }, `${listing.hostel}, ${listing.campus?.split('-')[0]?.toUpperCase()}`)
         ),
-        e('span', { className: "text-[11px] text-stone-400 shrink-0" }, listing.created_at)
+        e('span', { className: "text-[11px] text-stone-500 shrink-0" }, formatTimeAgo(listing.created_at))
       )
     )
   );

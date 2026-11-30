@@ -11,21 +11,21 @@ export const MobileNav = ({ activeRoute, onNavigate, onOpenAuthModal }) => {
     return store.subscribe(() => setUser(store.currentUser));
   }, []);
 
-  return e('div', { className: "md:hidden fixed bottom-0 left-0 right-0 bg-[#FFFDF8] border-t border-[#E2DDD3] shadow-lg z-40 px-3 py-1.5 flex items-center justify-around" },
+  return e('div', { className: "md:hidden fixed bottom-0 left-0 right-0 bg-[#090E1A]/95 backdrop-blur-md border-t border-[#1A2640] shadow-2xl z-40 px-3 py-1.5 flex items-center justify-around" },
     
     e('button', {
       onClick: () => onNavigate('home'),
-      className: `flex flex-col items-center gap-0.5 text-[10px] font-medium transition-colors ${activeRoute === 'home' ? 'text-[#102A27] font-bold' : 'text-stone-500'}`
+      className: `flex flex-col items-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${activeRoute === 'home' ? 'text-[#CCFF00] font-bold' : 'text-stone-400 hover:text-white'}`
     },
-      e(Icon, { name: "Building2", className: `w-5 h-5 ${activeRoute === 'home' ? 'text-[#3D7A6E]' : ''}` }),
+      e(Icon, { name: "Building2", className: `w-5 h-5 ${activeRoute === 'home' ? 'text-[#CCFF00]' : ''}` }),
       e('span', null, 'Home')
     ),
 
     e('button', {
       onClick: () => onNavigate('browse'),
-      className: `flex flex-col items-center gap-0.5 text-[10px] font-medium transition-colors ${activeRoute === 'browse' ? 'text-[#102A27] font-bold' : 'text-stone-500'}`
+      className: `flex flex-col items-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${activeRoute === 'browse' ? 'text-[#CCFF00] font-bold' : 'text-stone-400 hover:text-white'}`
     },
-      e(Icon, { name: "Search", className: `w-5 h-5 ${activeRoute === 'browse' ? 'text-[#3D7A6E]' : ''}` }),
+      e(Icon, { name: "Search", className: `w-5 h-5 ${activeRoute === 'browse' ? 'text-[#CCFF00]' : ''}` }),
       e('span', null, 'Browse')
     ),
 
@@ -34,12 +34,12 @@ export const MobileNav = ({ activeRoute, onNavigate, onOpenAuthModal }) => {
         if (!user) onOpenAuthModal();
         else onNavigate('post');
       },
-      className: "flex flex-col items-center -mt-5"
+      className: "flex flex-col items-center -mt-5 cursor-pointer group"
     },
-      e('div', { className: "w-12 h-12 rounded-full bg-amber-400 border-4 border-[#FFFDF8] flex items-center justify-center text-stone-950 shadow-md active:scale-95 transition-transform" },
+      e('div', { className: "w-12 h-12 rounded-full bg-[#CCFF00] border-4 border-[#060911] flex items-center justify-center text-[#060911] shadow-lg glow-acid active:scale-95 transition-transform shimmer-btn" },
         e(Icon, { name: "PlusCircle", className: "w-7 h-7 stroke-[2.5]" })
       ),
-      e('span', { className: "text-[10px] font-extrabold text-stone-900 mt-0.5" }, 'Sell')
+      e('span', { className: "text-[10px] font-black text-[#CCFF00] mt-0.5 tracking-wide" }, 'Sell')
     ),
 
     e('button', {
@@ -47,9 +47,9 @@ export const MobileNav = ({ activeRoute, onNavigate, onOpenAuthModal }) => {
         if (!user) onOpenAuthModal();
         else onNavigate('favorites');
       },
-      className: `flex flex-col items-center gap-0.5 text-[10px] font-medium transition-colors ${activeRoute === 'favorites' ? 'text-[#102A27] font-bold' : 'text-stone-500'}`
+      className: `flex flex-col items-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${activeRoute === 'favorites' ? 'text-[#CCFF00] font-bold' : 'text-stone-400 hover:text-white'}`
     },
-      e(Icon, { name: "Heart", className: `w-5 h-5 ${activeRoute === 'favorites' ? 'text-rose-500' : ''}` }),
+      e(Icon, { name: "Heart", className: `w-5 h-5 ${activeRoute === 'favorites' ? 'text-rose-500 fill-rose-500' : ''}` }),
       e('span', null, 'Saved')
     ),
 
@@ -58,9 +58,9 @@ export const MobileNav = ({ activeRoute, onNavigate, onOpenAuthModal }) => {
         if (!user) onOpenAuthModal();
         else onNavigate('my-ads');
       },
-      className: `flex flex-col items-center gap-0.5 text-[10px] font-medium transition-colors ${activeRoute === 'my-ads' ? 'text-[#102A27] font-bold' : 'text-stone-500'}`
+      className: `flex flex-col items-center gap-0.5 text-[10px] font-medium transition-colors cursor-pointer ${activeRoute === 'my-ads' ? 'text-[#CCFF00] font-bold' : 'text-stone-400 hover:text-white'}`
     },
-      e(Icon, { name: "User", className: `w-5 h-5 ${activeRoute === 'my-ads' ? 'text-[#3D7A6E]' : ''}` }),
+      e(Icon, { name: "User", className: `w-5 h-5 ${activeRoute === 'my-ads' ? 'text-[#3874FF]' : ''}` }),
       e('span', null, 'My Ads')
     )
   );

@@ -1,21 +1,24 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { CAMPUSES, INITIAL_LISTINGS } from './seedData.js';
+import { supabase } from './supabase.js';
+import { CAMPUSES, SEED_LISTINGS } from './seedData.js';
 
-const SUPABASE_URL = 'https://nwoqmravjqbobjqjitua.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im53b3FtcmF2anFib2JqcWppdHVhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4OTA0MjAsImV4cCI6MjEwNzQ2NjQyMH0.VcYJDQQLYHw73mIMXvhALtYEhg4AnxXXyfDpzWOex4Y';
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
+/**
+ * Seeds initial campuses and listings into Supabase if tables are empty.
+ */
 export async function seedSupabaseData() {
-  console.log('Seeding Supabase database...');
+  const formattedCampuses = CAMPUSES.map((c, idx) => ({
+    id: c.id,
+    name: c.name,
+    full_name: c.fullName,
+    city: c.city,
+    hostels: c.hostels,
+    is_default: idx === 0
+  }));
 
-  // 1. Seed Campuses
-  const { error: campusErr } = await supabase.from('campuses').upsert(CAMPUSES);
+  const { error: campusErr } = await supabase.from('campuses').upsert(formattedCampuses);
   if (campusErr) console.error('Error seeding campuses:', campusErr);
-  else console.log('Campuses seeded successfully!');
 
-  // 2. Seed Listings
-  const formattedListings = INITIAL_LISTINGS.map(l => ({
+  const now = new Date().toISOString();
+  const formattedListings = SEED_LISTINGS.map(l => ({
     id: l.id,
     title: l.title,
     description: l.description,
@@ -26,15 +29,15 @@ export async function seedSupabaseData() {
     hostel: l.hostel,
     campus: l.campus,
     image_url: l.image_url,
-    featured: l.featured,
+    featured: Boolean(l.featured),
     listing_kind: l.listing_kind || 'marketplace',
     extra: l.extra || {},
     seller_label: l.seller_label,
+    verified: Boolean(l.verified),
     user_id: l.user_id,
-    created_at: new Date().toISOString()
+    created_at: now
   }));
 
   const { error: listingErr } = await supabase.from('listings').upsert(formattedListings);
   if (listingErr) console.error('Error seeding listings:', listingErr);
-  else console.log('Campus Listings seeded to Supabase successfully!');
 }

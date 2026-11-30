@@ -1057,5 +1057,3 @@ export const CANNED_PINGS = [
   'Can we meet near the Library / Main Gate today?',
   'Can I see it near the Dept / Hostel block this evening?'
 ];
-
-export const INITIAL_LISTINGS = SEED_LISTINGS;
