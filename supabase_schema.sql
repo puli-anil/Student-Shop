@@ -1,101 +1,113 @@
 -- ====================================================================
--- STUDENT SHOP - SUPABASE DATABASE SCHEMA FOR HYPERLOCAL CAMPUS MARKETPLACE
--- Paste this script into your Supabase Dashboard -> SQL Editor and click RUN
--- Safe to re-run multiple times without duplicate policy errors!
+-- STUDENT SECOND-HAND MARKETPLACE - MINIMAL PRODUCTION SCHEMA
+-- Run in Supabase Dashboard -> SQL Editor
+-- Creates 3 minimal tables + 1 Cloud Object Storage bucket ('product-images')
+-- Strict RLS prevents anonymous public writes or private user table reads.
+-- Server APIs use SUPABASE_SERVICE_ROLE_KEY securely.
 -- ====================================================================
 
--- 1. Create Campuses Table
-CREATE TABLE IF NOT EXISTS campuses (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  full_name TEXT NOT NULL,
-  city TEXT NOT NULL,
-  hostels JSONB DEFAULT '[]'::jsonb,
-  is_default BOOLEAN DEFAULT false,
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- 2. Create Listings Table
-CREATE TABLE IF NOT EXISTS listings (
-  id TEXT PRIMARY KEY,
-  title TEXT NOT NULL,
-  description TEXT,
-  price NUMERIC DEFAULT 0,
-  price_label TEXT,
-  category TEXT NOT NULL,
-  condition TEXT DEFAULT 'Good',
-  campus TEXT NOT NULL,
-  hostel TEXT,
-  city TEXT,
-  image_url TEXT,
-  featured BOOLEAN DEFAULT false,
-  listing_kind TEXT DEFAULT 'marketplace',
-  extra JSONB DEFAULT '{}'::jsonb,
-  seller_label TEXT,
-  verified BOOLEAN DEFAULT false,
-  user_id TEXT,
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- 3. Create Pings (Direct Student Inquiries / Chats) Table
-CREATE TABLE IF NOT EXISTS pings (
-  id BIGSERIAL PRIMARY KEY,
-  listing_id TEXT REFERENCES listings(id) ON DELETE CASCADE,
-  from_user_name TEXT,
-  from_hostel TEXT,
-  note TEXT,
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- 4. Create User Profiles Table
-CREATE TABLE IF NOT EXISTS profiles (
+-- 1. Users Table (Students + 1 Fixed Primary Super Admin)
+CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   email TEXT UNIQUE NOT NULL,
-  college_name TEXT,
-  roll_no TEXT,
-  hostel TEXT,
-  campus TEXT,
-  year TEXT,
-  avatar TEXT,
-  verified BOOLEAN DEFAULT true,
+  phone TEXT DEFAULT '',
+  college_name TEXT DEFAULT '',
+  role TEXT NOT NULL DEFAULT 'STUDENT' CHECK (role IN ('STUDENT', 'SUPER_ADMIN')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
+  verified BOOLEAN DEFAULT false,
+  password_hash TEXT NOT NULL,
+  token_version INTEGER NOT NULL DEFAULT 1,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 5. Enable Row Level Security (RLS) and Set Permissive Public Access Policies
-ALTER TABLE campuses ENABLE ROW LEVEL SECURITY;
+-- Ensure columns exist if upgrading an existing users table
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS college_name TEXT DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'STUDENT';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 1;
+
+-- 2. Advertisements / Listings Table (Stores image URLs & metadata, NEVER raw files)
+CREATE TABLE IF NOT EXISTS listings (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  price NUMERIC DEFAULT 0,
+  category TEXT NOT NULL,
+  condition TEXT DEFAULT 'Good',
+  campus TEXT NOT NULL,
+  hostel TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'sold', 'hidden')),
+  image_url TEXT NOT NULL DEFAULT '',
+  image_path TEXT DEFAULT '',
+  image_size INTEGER DEFAULT 0,
+  image_mime TEXT DEFAULT '',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Ensure columns exist if upgrading an existing listings table
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS condition TEXT DEFAULT 'Good';
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS hostel TEXT DEFAULT '';
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS image_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS image_path TEXT DEFAULT '';
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS image_size INTEGER DEFAULT 0;
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS image_mime TEXT DEFAULT '';
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+-- 3. Admin Action Audit Logs
+CREATE TABLE IF NOT EXISTS admin_logs (
+  id BIGSERIAL PRIMARY KEY,
+  admin_email TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target_type TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  details TEXT DEFAULT '',
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Enable Row Level Security (Deny direct anonymous access to sensitive tables)
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE listings ENABLE ROW LEVEL SECURITY;
-ALTER TABLE pings ENABLE ROW LEVEL SECURITY;
-ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE admin_logs ENABLE ROW LEVEL SECURITY;
 
--- Drop existing policies cleanly so re-running never fails with ERROR 42710
-DROP POLICY IF EXISTS "Public read campuses" ON campuses;
-DROP POLICY IF EXISTS "Public insert campuses" ON campuses;
-CREATE POLICY "Public read campuses" ON campuses FOR SELECT USING (true);
-CREATE POLICY "Public insert campuses" ON campuses FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "Deny anon users" ON users;
+CREATE POLICY "Deny anon users" ON users FOR ALL USING (false) WITH CHECK (false);
 
-DROP POLICY IF EXISTS "Public read listings" ON listings;
-DROP POLICY IF EXISTS "Public insert listings" ON listings;
-DROP POLICY IF EXISTS "Public update listings" ON listings;
-DROP POLICY IF EXISTS "Public delete listings" ON listings;
-CREATE POLICY "Public read listings" ON listings FOR SELECT USING (true);
-CREATE POLICY "Public insert listings" ON listings FOR INSERT WITH CHECK (true);
-CREATE POLICY "Public update listings" ON listings FOR UPDATE USING (true);
-CREATE POLICY "Public delete listings" ON listings FOR DELETE USING (true);
+DROP POLICY IF EXISTS "Deny anon admin_logs" ON admin_logs;
+CREATE POLICY "Deny anon admin_logs" ON admin_logs FOR ALL USING (false) WITH CHECK (false);
 
-DROP POLICY IF EXISTS "Public read pings" ON pings;
-DROP POLICY IF EXISTS "Public insert pings" ON pings;
-CREATE POLICY "Public read pings" ON pings FOR SELECT USING (true);
-CREATE POLICY "Public insert pings" ON pings FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "Deny direct anon listings writes" ON listings;
+DROP POLICY IF EXISTS "Public read active listings" ON listings;
+CREATE POLICY "Public read active listings" ON listings FOR SELECT USING (status = 'active');
 
-DROP POLICY IF EXISTS "Public read profiles" ON profiles;
-DROP POLICY IF EXISTS "Public insert profiles" ON profiles;
-DROP POLICY IF EXISTS "Public update profiles" ON profiles;
-CREATE POLICY "Public read profiles" ON profiles FOR SELECT USING (true);
-CREATE POLICY "Public insert profiles" ON profiles FOR INSERT WITH CHECK (true);
-CREATE POLICY "Public update profiles" ON profiles FOR UPDATE USING (true);
-
--- Indexes for lightning fast campus filtering
+-- Indexes for fast paginated queries & searches
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);
+CREATE INDEX IF NOT EXISTS idx_listings_status_created ON listings(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_listings_campus ON listings(campus);
-CREATE INDEX IF NOT EXISTS idx_listings_category ON listings(category);
-CREATE INDEX IF NOT EXISTS idx_listings_created_at ON listings(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_listings_user_id ON listings(user_id);
+CREATE INDEX IF NOT EXISTS idx_admin_logs_created ON admin_logs(created_at DESC);
+
+-- 4. Create Cloud Object Storage Bucket for Product Images (Max 2 MB, JPG/PNG/WEBP)
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'product-images',
+  'product-images',
+  true,
+  2097152,
+  ARRAY['image/jpeg', 'image/png', 'image/webp']
+)
+ON CONFLICT (id) DO UPDATE SET
+  public = true,
+  file_size_limit = 2097152,
+  allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp'];
+
+DROP POLICY IF EXISTS "Public read product images" ON storage.objects;
+CREATE POLICY "Public read product images" ON storage.objects
+  FOR SELECT USING (bucket_id = 'product-images');

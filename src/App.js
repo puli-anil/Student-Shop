@@ -1,148 +1,221 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Header } from './components/Header.js';
 import { CategoryStrip } from './components/CategoryStrip.js';
+import { Footer } from './components/Footer.js';
 import { MobileNav } from './components/MobileNav.js';
 import { AuthModal } from './components/AuthModal.js';
-import { Footer } from './components/Footer.js';
 
 import { HomePage } from './pages/HomePage.js';
-import { BrowsePage } from './pages/BrowsePage.js';
 import { ListingDetailPage } from './pages/ListingDetailPage.js';
 import { PostAdPage } from './pages/PostAdPage.js';
-import { HubPage } from './pages/HubPage.js';
-import { FavoritesPage } from './pages/FavoritesPage.js';
 import { MyAdsPage } from './pages/MyAdsPage.js';
+import { AdminDashboardPage } from './pages/AdminDashboardPage.js';
 
-import { store } from './store.js';
+import { fetchCurrentUser, logoutUser } from './store.js';
 
 const e = React.createElement;
 
 export const App = () => {
-  const [activeRoute, setActiveRoute] = React.useState('home');
-  const [selectedCategory, setSelectedCategory] = React.useState('all');
-  const [searchQuery, setSearchQuery] = React.useState('');
-  const [selectedListingId, setSelectedListingId] = React.useState(null);
-  const [showAuthModal, setShowAuthModal] = React.useState(false);
-  const [, setStoreTick] = React.useState(0);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
 
-  React.useEffect(() => {
-    return store.subscribe(() => {
-      setStoreTick(t => t + 1);
-    });
+  const [route, setRoute] = useState('home'); // 'home' | 'detail' | 'post' | 'my-ads' | 'admin'
+  const [returnRoute, setReturnRoute] = useState('home');
+  const [selectedCampus, setSelectedCampus] = useState('all');
+  const [activeCategory, setActiveCategory] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [selectedListing, setSelectedListing] = useState(null);
+  const [editingListing, setEditingListing] = useState(null);
+  const [authModal, setAuthModal] = useState({ open: false, mode: 'login' });
+
+  useEffect(() => {
+    let mounted = true;
+    fetchCurrentUser()
+      .then(user => {
+        if (!mounted) return;
+        setCurrentUser(user);
+        if (user?.role === 'SUPER_ADMIN' && window.location.pathname === '/admin') {
+          setRoute('admin');
+        }
+      })
+      .finally(() => {
+        if (mounted) setAuthReady(true);
+      });
+    return () => { mounted = false; };
   }, []);
 
-  const handleNavigate = (route, params = {}) => {
-    setActiveRoute(route);
-    if (params.listingId) {
-      setSelectedListingId(params.listingId);
+  const navigate = target => {
+    // Strictly guard protected routes
+    if (target === 'admin') {
+      if (currentUser?.role !== 'SUPER_ADMIN') {
+        setRoute('home');
+        if (!currentUser) setAuthModal({ open: true, mode: 'login' });
+        return;
+      }
+    }
+    if (target === 'post' || target === 'my-ads') {
+      if (!currentUser) {
+        setAuthModal({ open: true, mode: 'login' });
+        return;
+      }
+    }
+    if (target !== 'post') {
+      setEditingListing(null);
+    }
+    setRoute(target);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenAuth = (mode = 'login') => {
+    setAuthModal({ open: true, mode });
+  };
+
+  const handleLoginSuccess = (user, redirectTo) => {
+    setCurrentUser(user);
+    setAuthModal({ open: false, mode: 'login' });
+    // Requirement: Super Admin redirects directly to Admin Dashboard; normal students redirect to Home Page
+    if (user?.role === 'SUPER_ADMIN' || redirectTo === 'admin') {
+      setRoute('admin');
+    } else {
+      setRoute('home');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSelectListing = (listing) => {
-    setSelectedListingId(listing.id);
-    setActiveRoute('detail');
+  const handleLogout = async () => {
+    await logoutUser();
+    setCurrentUser(null);
+    setEditingListing(null);
+    setSelectedListing(null);
+    setRoute('home');
+  };
+
+  const handleSelectListing = item => {
+    setReturnRoute(route === 'admin' || route === 'my-ads' ? route : 'home');
+    setSelectedListing(item);
+    setRoute('detail');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSelectCategory = (catId) => {
-    setSelectedCategory(catId);
-    if (activeRoute !== 'browse') {
-      setActiveRoute('browse');
+  const handleEditListing = item => {
+    if (!currentUser) {
+      setAuthModal({ open: true, mode: 'login' });
+      return;
     }
+    setEditingListing(item);
+    setRoute('post');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSearchSubmit = (query) => {
-    setSearchQuery(query);
-    setActiveRoute('browse');
-  };
+  const renderPage = () => {
+    if (!authReady) {
+      return e('div', { className: 'max-w-7xl mx-auto px-4 py-16 text-center text-sm text-slate-400' }, 'Loading...');
+    }
 
-  return e('div', { className: "min-h-screen bg-[#060911] text-slate-100 font-sans flex flex-col antialiased selection:bg-[#CCFF00] selection:text-[#060911]" },
-    
-    e(Header, {
-      activeRoute,
-      onNavigate: handleNavigate,
+    if (route === 'admin') {
+      return e(AdminDashboardPage, {
+        currentUser,
+        onLogout: handleLogout,
+        onSelectListing: handleSelectListing,
+        onNavigateHome: () => navigate('home')
+      });
+    }
+
+    if (route === 'detail' && selectedListing) {
+      return e(ListingDetailPage, {
+        listingId: selectedListing.id,
+        initialListing: selectedListing,
+        currentUser,
+        onBack: () => navigate(returnRoute || 'home'),
+        onEditListing: handleEditListing,
+        onOpenAuth: handleOpenAuth
+      });
+    }
+
+    if (route === 'post') {
+      return e(PostAdPage, {
+        currentUser,
+        editingListing,
+        onOpenAuth: handleOpenAuth,
+        onSaved: saved => {
+          setEditingListing(null);
+          setSelectedListing(saved);
+          setRoute('detail');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+        onCancel: () => navigate('home')
+      });
+    }
+
+    if (route === 'my-ads') {
+      return e(MyAdsPage, {
+        currentUser,
+        onUserUpdated: setCurrentUser,
+        onSelectListing: handleSelectListing,
+        onEditListing: handleEditListing,
+        onNavigate: navigate
+      });
+    }
+
+    return e(HomePage, {
+      selectedCampus,
+      onCampusChange: setSelectedCampus,
+      activeCategory,
+      onSelectCategory: setActiveCategory,
       searchQuery,
-      onSearchChange: (q) => setSearchQuery(q),
-      onSearchSubmit: handleSearchSubmit,
-      onOpenAuthModal: () => setShowAuthModal(true)
+      onSearchChange: setSearchQuery,
+      onNavigate: navigate,
+      onSelectListing: handleSelectListing
+    });
+  };
+
+  return e('div', { className: 'min-h-screen flex flex-col bg-[#060911] text-slate-100' },
+    e(Header, {
+      selectedCampus,
+      onCampusChange: setSelectedCampus,
+      searchQuery,
+      onSearchChange: setSearchQuery,
+      onSearchSubmit: () => navigate('home'),
+      onNavigate: navigate,
+      currentUser,
+      onOpenAuth: handleOpenAuth,
+      onLogout: handleLogout
     }),
 
-    e(CategoryStrip, {
-      activeCategory: selectedCategory,
-      onSelectCategory: handleSelectCategory
-    }),
+    route === 'home' ? e(CategoryStrip, {
+      activeCategory,
+      onSelectCategory: cat => {
+        setActiveCategory(cat);
+        navigate('home');
+      }
+    }) : null,
 
-    e('main', { className: "flex-1 max-w-7xl w-full mx-auto px-4 py-6" },
-      activeRoute === 'home' && e(HomePage, {
-        onNavigate: handleNavigate,
-        onSelectCategory: handleSelectCategory,
-        onSelectListing: handleSelectListing,
-        onOpenAuthModal: () => setShowAuthModal(true)
-      }),
-
-      activeRoute === 'browse' && e(BrowsePage, {
-        selectedCategory,
-        onSelectCategory: setSelectedCategory,
-        searchQuery,
-        onSelectListing: handleSelectListing,
-        onOpenAuthModal: () => setShowAuthModal(true)
-      }),
-
-      activeRoute === 'detail' && e(ListingDetailPage, {
-        listingId: selectedListingId,
-        onNavigate: handleNavigate,
-        onSelectListing: handleSelectListing,
-        onOpenAuthModal: () => setShowAuthModal(true)
-      }),
-
-      activeRoute === 'post' && e(PostAdPage, {
-        onNavigate: handleNavigate,
-        onOpenAuthModal: () => setShowAuthModal(true),
-        onPublished: (newAd) => {
-          if (newAd && newAd.id) {
-            setSelectedListingId(newAd.id);
-            setActiveRoute('detail');
-          } else {
-            setActiveRoute('browse');
-          }
-        }
-      }),
-
-      (activeRoute === 'roommates' || activeRoute === 'lost-found' || activeRoute === 'services') && e(HubPage, {
-        hubType: activeRoute,
-        onNavigate: handleNavigate,
-        onSelectListing: handleSelectListing,
-        onOpenAuthModal: () => setShowAuthModal(true)
-      }),
-
-      activeRoute === 'favorites' && e(FavoritesPage, {
-        onNavigate: handleNavigate,
-        onSelectListing: handleSelectListing,
-        onOpenAuthModal: () => setShowAuthModal(true)
-      }),
-
-      activeRoute === 'my-ads' && e(MyAdsPage, {
-        onNavigate: handleNavigate,
-        onSelectListing: handleSelectListing,
-        onOpenAuthModal: () => setShowAuthModal(true)
-      })
-    ),
+    e('main', { className: 'flex-1' }, renderPage()),
 
     e(Footer, {
-      onNavigate: handleNavigate,
-      onSelectCategory: handleSelectCategory
+      onNavigate: navigate,
+      onSelectCategory: cat => {
+        setActiveCategory(cat);
+        navigate('home');
+      },
+      currentUser,
+      onOpenAuth: handleOpenAuth
     }),
 
     e(MobileNav, {
-      activeRoute,
-      onNavigate: handleNavigate,
-      onOpenAuthModal: () => setShowAuthModal(true)
+      currentRoute: route,
+      onNavigate: navigate,
+      currentUser,
+      onOpenAuth: handleOpenAuth,
+      onLogout: handleLogout
     }),
 
-    showAuthModal && e(AuthModal, {
-      onClose: () => setShowAuthModal(false),
-      onSuccess: () => setShowAuthModal(false)
+    e(AuthModal, {
+      isOpen: authModal.open,
+      initialMode: authModal.mode,
+      onClose: () => setAuthModal({ open: false, mode: 'login' }),
+      onLoginSuccess: handleLoginSuccess
     })
   );
 };

@@ -55,3 +55,10 @@ export function formatCampusTag(campusId) {
   if (!campusId || campusId === 'all-campuses') return 'All Colleges';
   return campusId.split('-')[0].toUpperCase();
 }
+
+export function getStatusBadgeClass(status) {
+  if (status === 'active') return 'bg-emerald-500/20 text-emerald-300';
+  if (status === 'sold') return 'bg-amber-500/20 text-amber-300';
+  if (status === 'suspended') return 'bg-red-500/20 text-red-300';
+  return 'bg-slate-600/30 text-slate-300';
+}

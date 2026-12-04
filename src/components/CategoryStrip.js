@@ -5,36 +5,33 @@ import { CATEGORIES } from '../seedData.js';
 const e = React.createElement;
 
 export const CategoryStrip = ({ activeCategory, onSelectCategory }) => {
-  return e('div', { className: "bg-[#070B14] border-b border-[#1A2640] shadow-md sticky top-[108px] sm:top-[68px] z-30 overflow-x-auto no-scrollbar py-2.5 px-4" },
-    e('div', { className: "max-w-7xl mx-auto flex items-center gap-2 min-w-max" },
-      
+  return e('div', { className: 'bg-[#0C1220] border-b border-[#1A2640]' },
+    e('div', { className: 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar' },
       e('button', {
+        type: 'button',
         onClick: () => onSelectCategory('all'),
-        className: `flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 border cursor-pointer ${
-          !activeCategory || activeCategory === 'all'
-            ? 'bg-[#CCFF00] text-[#060911] border-[#CCFF00] shadow-md shadow-[#CCFF00]/25'
-            : 'bg-[#0C1220] hover:bg-[#111A2E] text-stone-300 hover:text-white border-[#1A2640] hover:border-[#0052FF]'
+        className: `flex-shrink-0 text-xs font-bold px-4 py-1.5 rounded-full border transition-all ${
+          activeCategory === 'all'
+            ? 'bg-[#0052FF] text-white border-[#3874FF] shadow-md shadow-[#0052FF]/30'
+            : 'bg-[#060911] text-slate-300 border-[#1A2640] hover:border-[#0052FF] hover:text-white'
         }`
-      },
-        e(Icon, { name: "SlidersHorizontal", className: "w-3.5 h-3.5" }),
-        e('span', null, 'All Items')
-      ),
+      }, 'All Items'),
 
-      CATEGORIES.map(cat => {
-        const isSelected = activeCategory === cat.id;
-        return e('button', {
+      CATEGORIES.map(cat =>
+        e('button', {
           key: cat.id,
+          type: 'button',
           onClick: () => onSelectCategory(cat.id),
-          className: `flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all shrink-0 border cursor-pointer ${
-            isSelected
-              ? 'bg-[#CCFF00] text-[#060911] border-[#CCFF00] font-black shadow-md shadow-[#CCFF00]/25'
-              : 'bg-[#0C1220] hover:bg-[#111A2E] text-stone-300 hover:text-white border-[#1A2640] hover:border-[#0052FF]'
+          className: `flex-shrink-0 flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-full border transition-all ${
+            activeCategory === cat.id
+              ? 'bg-[#CCFF00] text-[#060911] border-[#CCFF00] font-extrabold shadow-md shadow-[#CCFF00]/25'
+              : 'bg-[#060911] text-slate-300 border-[#1A2640] hover:border-[#0052FF] hover:text-white'
           }`
         },
-          e(Icon, { name: cat.icon, className: `w-3.5 h-3.5 ${isSelected ? 'text-[#060911]' : 'text-[#3874FF]'}` }),
+          e(Icon, { name: cat.icon, className: 'w-3.5 h-3.5' }),
           e('span', null, cat.name)
-        );
-      })
+        )
+      )
     )
   );
 };

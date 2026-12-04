@@ -1,299 +1,261 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Icon } from '../components/Icons.js';
-import { ListingCard } from '../components/ListingCard.js';
-import { ChatModal } from '../components/ChatModal.js';
-import { store } from '../store.js';
-import { CANNED_PINGS } from '../seedData.js';
-import { formatPrice, FALLBACK_LISTING_IMAGE, handleListingImageError } from '../utils/formatters.js';
+import { CATEGORIES } from '../seedData.js';
+import {
+  fetchListingById,
+  inquireListing,
+  updateListing,
+  deleteListing
+} from '../store.js';
+import {
+  formatPrice,
+  formatTimeAgo,
+  formatCampusTag,
+  FALLBACK_LISTING_IMAGE,
+  handleListingImageError
+} from '../utils/formatters.js';
 
 const e = React.createElement;
 
-export const ListingDetailPage = ({ 
-  listingId, 
-  onNavigate, 
-  onSelectListing, 
-  onOpenAuthModal 
+export const ListingDetailPage = ({
+  listingId,
+  initialListing,
+  currentUser,
+  onBack,
+  onEditListing,
+  onOpenAuth
 }) => {
-  const [listing, setListing] = React.useState(null);
-  const [isFav, setIsFav] = React.useState(false);
-  const [showChatModal, setShowChatModal] = React.useState(false);
-  const [pingSuccessToast, setPingSuccessToast] = React.useState(false);
-  const [copiedLink, setCopiedLink] = React.useState(false);
-  const viewedIdRef = React.useRef(null);
-  const user = store.currentUser;
+  const [listing, setListing] = useState(initialListing || null);
+  const [loading, setLoading] = useState(!initialListing);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [sending, setSending] = useState(false);
+  const [inquiryFeedback, setInquiryFeedback] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
 
-  React.useEffect(() => {
-    const syncListing = () => {
-      const found = store.listings.find(l => String(l.id) === String(listingId));
-      if (found) {
-        if (viewedIdRef.current !== found.id) {
-          found.views = (found.views || 0) + 1;
-          viewedIdRef.current = found.id;
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetchListingById(listingId)
+      .then(item => {
+        if (active) {
+          setListing(item);
+          setError('');
         }
-        setListing(found);
-        setIsFav(store.isFavorite(found.id));
-      } else {
-        setListing(null);
-      }
-    };
-
-    syncListing();
-    return store.subscribe(syncListing);
+      })
+      .catch(err => {
+        if (active) setError(err.message || 'Advertisement not found.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, [listingId]);
 
-  if (!listing) {
-    return e('div', { className: "text-center py-16 bg-[#0C1220] rounded-3xl border border-[#1A2640] page-enter space-y-3" },
-      e(Icon, { name: "AlertCircle", className: "w-12 h-12 text-[#3874FF] mx-auto animate-float" }),
-      e('h2', { className: "font-display font-bold text-xl text-white" }, 'Listing not found'),
-      e('p', { className: "text-xs text-stone-400" }, 'This ad may have been removed by the seller.'),
-      e('button', {
-        onClick: () => onNavigate('browse'),
-        className: "bg-[#CCFF00] hover:bg-[#B5E600] text-[#060911] px-5 py-2.5 rounded-xl text-xs font-black shadow-md shimmer-btn cursor-pointer"
-      }, 'Back to Browse')
+  if (loading && !listing) {
+    return e('div', { className: 'max-w-5xl mx-auto px-4 py-12' },
+      e('div', { className: 'bg-[#0C1220] border border-[#1A2640] rounded-2xl h-96 animate-pulse' })
     );
   }
 
-  const campus = store.selectedCampus;
-  const similarAds = store.listings
-    .filter(l =>
-      (l.campus === listing.campus || l.campus === 'all-campuses' || listing.campus === 'all-campuses') &&
-      l.id !== listing.id &&
-      (l.category === listing.category || l.listing_kind === listing.listing_kind)
-    )
-    .slice(0, 4);
+  if (error && !listing) {
+    return e('div', { className: 'max-w-3xl mx-auto px-4 py-12 text-center' },
+      e('p', { className: 'text-red-400 mb-4 text-sm' }, error),
+      e('button', {
+        type: 'button',
+        onClick: onBack,
+        className: 'px-4 py-2 rounded-lg bg-[#0052FF] text-white text-sm font-bold'
+      }, 'Back to Marketplace')
+    );
+  }
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(window.location.href);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
+  const canManage = Boolean(
+    currentUser && listing && (currentUser.id === listing.user_id || currentUser.role === 'SUPER_ADMIN')
+  );
+  const isOwner = Boolean(currentUser && listing && currentUser.id === listing.user_id);
+  const categoryName = CATEGORIES.find(c => c.id === listing.category)?.name || listing.category;
+
+  const handleToggleSold = async () => {
+    setActionBusy(true);
+    try {
+      const nextStatus = listing.status === 'sold' ? 'active' : 'sold';
+      const updated = await updateListing({ id: listing.id, status: nextStatus });
+      setListing(prev => ({ ...prev, ...updated }));
+    } catch (err) {
+      alert(err.message || 'Could not update advertisement status.');
+    } finally {
+      setActionBusy(false);
+    }
   };
 
-  const handleHeartClick = () => {
-    if (!user) {
-      onOpenAuthModal();
+  const handleDelete = async () => {
+    if (!window.confirm('Are you sure you want to permanently delete this advertisement and its uploaded photo?')) {
       return;
     }
-    store.toggleFavorite(listing.id);
+    setActionBusy(true);
+    try {
+      await deleteListing(listing.id);
+      onBack();
+    } catch (err) {
+      alert(err.message || 'Could not delete advertisement.');
+      setActionBusy(false);
+    }
   };
 
-  const handleQuickPingClick = (pingText) => {
-    if (!user) {
-      onOpenAuthModal();
+  const handleInquire = async ev => {
+    ev.preventDefault();
+    if (!currentUser) {
+      onOpenAuth('login');
       return;
     }
-    store.sendPing(listing.id, pingText);
-    setPingSuccessToast(true);
-    setTimeout(() => setPingSuccessToast(false), 3000);
+    setSending(true);
+    setInquiryFeedback('');
+    try {
+      const res = await inquireListing({ listingId: listing.id, message: message.trim() });
+      setInquiryFeedback(res.message || 'Your message was sent to the seller!');
+      setMessage('');
+    } catch (err) {
+      setInquiryFeedback(err.message || 'Failed to send inquiry.');
+    } finally {
+      setSending(false);
+    }
   };
 
-  return e('div', { className: "space-y-8 pb-12 page-enter" },
-    
-    listing._localOnly && e('div', { className: "bg-amber-950/60 border border-amber-500/50 text-amber-200 px-4 py-3 rounded-2xl text-xs flex items-center justify-between gap-3 animate-in" },
-      e('div', { className: "flex items-center gap-2" },
-        e(Icon, { name: "AlertCircle", className: "w-4 h-4 shrink-0 text-[#CCFF00]" }),
-        e('span', null, 'Saved on this device only — Cloud database is offline/paused, so friends on other phones cannot see this ad yet.')
-      ),
-      e('button', {
-        type: "button",
-        onClick: () => store.syncWithSupabase(),
-        className: "px-3 py-1.5 rounded-lg bg-[#CCFF00] text-[#060911] font-black text-[11px] shrink-0 cursor-pointer"
-      }, 'Retry Sync')
+  return e('div', { className: 'page-enter max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-10' },
+    e('button', {
+      type: 'button',
+      onClick: onBack,
+      className: 'inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 hover:text-[#CCFF00] mb-5'
+    },
+      e(Icon, { name: 'ArrowLeft', className: 'w-4 h-4' }),
+      'Back to Marketplace'
     ),
 
-    /* Top bar */
-    e('div', { className: "flex items-center justify-between" },
-      e('button', {
-        onClick: () => onNavigate('browse'),
-        className: "flex items-center gap-1.5 text-xs font-bold text-[#CCFF00] hover:text-white bg-[#0C1220] border border-[#1A2640] hover:border-[#0052FF] px-3.5 py-2 rounded-xl transition-all shadow-sm cursor-pointer"
-      },
-        e(Icon, { name: "ArrowLeft", className: "w-4 h-4" }),
-        e('span', null, 'Back to Browse')
-      ),
-
-      e('div', { className: "flex items-center gap-2" },
-        e('button', {
-          onClick: handleCopyLink,
-          className: "flex items-center gap-1.5 bg-[#0C1220] hover:bg-[#111A2E] text-stone-200 px-3.5 py-2 rounded-xl text-xs font-semibold border border-[#1A2640] hover:border-[#3874FF] transition-all cursor-pointer"
-        },
-          e(Icon, { name: "Share2", className: "w-3.5 h-3.5 text-[#3874FF]" }),
-          e('span', null, copiedLink ? 'Link Copied!' : 'Share')
-        ),
-
-        e('button', {
-          onClick: handleHeartClick,
-          className: `flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all border active:scale-105 cursor-pointer ${isFav ? 'bg-rose-600 text-white border-rose-500 shadow-md' : 'bg-[#0C1220] text-stone-200 hover:bg-[#111A2E] border-[#1A2640] hover:border-rose-500/60'}`
-        },
-          e(Icon, { name: "Heart", className: `w-3.5 h-3.5 ${isFav ? 'fill-white' : 'text-rose-400'}` }),
-          e('span', null, isFav ? 'Saved' : 'Save Ad')
-        )
-      )
-    ),
-
-    /* Details Grid */
-    e('div', { className: "grid grid-cols-1 md:grid-cols-3 gap-8" },
-      
-      /* Left Column */
-      e('div', { className: "md:col-span-2 space-y-6" },
-        e('div', { className: "bg-[#0C1220] border border-[#1A2640] rounded-3xl overflow-hidden shadow-xl relative aspect-[4/3] sm:aspect-[16/10] flex items-center justify-center group" },
+    e('div', { className: 'grid grid-cols-1 lg:grid-cols-12 gap-6' },
+      // Left Image & Description
+      e('div', { className: 'lg:col-span-7 space-y-5' },
+        e('div', { className: 'bg-[#0C1220] border border-[#1A2640] rounded-2xl overflow-hidden aspect-[4/3] relative' },
           e('img', {
             src: listing.image_url || FALLBACK_LISTING_IMAGE,
             alt: listing.title,
             onError: handleListingImageError,
-            className: "w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
+            className: 'w-full h-full object-contain bg-[#060911]'
           }),
-          listing.featured && e('div', { className: "absolute top-4 left-4 bg-[#CCFF00] text-[#060911] font-black text-xs px-3 py-1 rounded-lg uppercase tracking-wider flex items-center gap-1.5 shadow-lg glow-acid" },
-            e(Icon, { name: "Sparkles", className: "w-3.5 h-3.5 fill-[#060911]" }),
-            'Featured Listing'
-          )
+          listing.status !== 'active' ? e('span', {
+            className: `absolute top-4 left-4 px-3 py-1 rounded-lg text-xs font-extrabold uppercase ${
+              listing.status === 'sold' ? 'bg-amber-500 text-[#060911]' : 'bg-slate-600 text-white'
+            }`
+          }, listing.status) : null
         ),
 
-        e('div', { className: "bg-[#0C1220] border border-[#1A2640] p-6 rounded-3xl space-y-6 shadow-xl" },
-          e('div', { className: "flex flex-wrap gap-2 text-xs" },
-            e('span', { className: "bg-[#060911] text-stone-200 px-3 py-1 rounded-full font-semibold border border-[#1A2640]" }, listing.category),
-            listing.condition && e('span', { className: "bg-[#0052FF]/20 text-blue-300 px-3 py-1 rounded-full font-bold border border-[#0052FF]/50" }, `Condition: ${listing.condition}`),
-            listing.extra?.occupancy && e('span', { className: "bg-purple-950/60 text-purple-300 px-3 py-1 rounded-full font-semibold border border-purple-500/50" }, listing.extra.occupancy),
-            listing.extra?.subject && e('span', { className: "bg-teal-950/60 text-teal-300 px-3 py-1 rounded-full font-semibold border border-teal-500/50" }, `Subject: ${listing.extra.subject}`),
-            listing.extra?.status && e('span', { className: `px-3 py-1 rounded-full font-black text-xs ${listing.extra.status === 'LOST' ? 'bg-rose-600 text-white' : 'bg-[#CCFF00] text-[#060911]'}` }, `Status: ${listing.extra.status}`)
-          ),
-
-          e('div', null,
-            e('h3', { className: "font-display font-bold text-lg text-white mb-2 flex items-center gap-2" },
-              e('span', { className: "w-2 h-2 rounded-full bg-[#CCFF00]" }),
-              'Description'
-            ),
-            e('p', { className: "text-stone-300 text-sm font-sans leading-relaxed whitespace-pre-line" }, listing.description)
-          ),
-
-          Object.keys(listing.extra || {}).length > 0 && e('div', { className: "pt-4 border-t border-[#1A2640]" },
-            e('h4', { className: "text-xs font-bold text-blue-400 uppercase tracking-wider mb-3" }, 'Specifications / Details'),
-            e('div', { className: "grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs" },
-              Object.entries(listing.extra).map(([k, v]) => 
-                e('div', { key: k, className: "bg-[#060911] p-3 rounded-xl border border-[#1A2640]" },
-                  e('span', { className: "text-stone-400 capitalize block text-[10px]" }, k),
-                  e('span', { className: "font-bold text-white" }, String(v))
-                )
-              )
-            )
+        e('div', { className: 'bg-[#0C1220] border border-[#1A2640] rounded-2xl p-5 sm:p-6' },
+          e('h3', { className: 'text-sm font-bold uppercase tracking-wider text-slate-400 mb-2' }, 'Product Details'),
+          e('p', { className: 'text-sm sm:text-base text-slate-200 whitespace-pre-line leading-relaxed' },
+            listing.description || 'No additional description provided.'
           )
         )
       ),
 
-      /* Right Column */
-      e('div', { className: "space-y-6" },
-        
-        /* Price Card */
-        e('div', { className: "bg-[#0C1220] border border-[#1A2640] p-6 rounded-3xl space-y-4 shadow-xl" },
-          e('div', null,
-            e('div', { className: "text-xs font-bold uppercase tracking-wider text-blue-400" }, 'Listing Price'),
-            e('h1', { className: "font-display font-black text-3xl sm:text-4xl text-[#CCFF00] mt-1 tracking-tight" },
-              formatPrice(listing.price, listing.price_label)
-            )
+      // Right Info & Safe Contact Seller
+      e('div', { className: 'lg:col-span-5 space-y-5' },
+        e('div', { className: 'bg-[#0C1220] border border-[#1A2640] rounded-2xl p-5 sm:p-6' },
+          e('div', { className: 'flex items-center justify-between gap-2 mb-2' },
+            e('span', { className: 'px-2.5 py-0.5 rounded bg-[#0052FF]/15 border border-[#0052FF]/30 text-xs font-bold text-blue-300' },
+              categoryName
+            ),
+            e('span', { className: 'text-xs text-slate-400' }, formatTimeAgo(listing.created_at))
           ),
 
-          e('h2', { className: "font-sans font-bold text-white text-lg leading-snug" }, listing.title),
+          e('h1', { className: 'font-display font-bold text-xl sm:text-2xl text-white mb-2' }, listing.title),
+          e('div', { className: 'text-2xl sm:text-3xl font-extrabold text-[#CCFF00] mb-4' }, formatPrice(listing.price)),
 
-          e('div', { className: "pt-3 border-t border-[#1A2640] flex items-center justify-between text-xs text-stone-400" },
-            e('div', { className: "flex items-center gap-1.5 font-semibold text-stone-200" },
-              e(Icon, { name: "Building2", className: "w-4 h-4 text-[#3874FF]" }),
-              e('span', null, `${listing.hostel} Hostel • ${listing.city}`)
-            ),
-            e('span', { className: "text-stone-400 font-medium" }, `${listing.views || 1} views`)
-          )
-        ),
-
-        /* Seller Profile Card */
-        e('div', { className: "bg-[#0C1220] border border-[#1A2640] p-6 rounded-3xl space-y-4 shadow-xl" },
-          e('div', { className: "flex items-center justify-between" },
-            e('h3', { className: "font-display font-bold text-base text-white" }, 'Student Seller'),
-            listing.verified && e('span', { className: "bg-[#CCFF00]/15 text-[#CCFF00] border border-[#CCFF00]/40 text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1" },
-              e(Icon, { name: "CheckCircle2", className: "w-3.5 h-3.5 text-[#CCFF00]" }),
-              'Verified Student'
-            )
-          ),
-
-          e('div', { className: "flex items-start gap-3 min-w-0" },
-            e('div', { className: "w-12 h-12 rounded-full bg-[#0052FF] text-[#CCFF00] font-display font-black text-xl flex items-center justify-center border-2 border-[#CCFF00] shrink-0 shadow-md" },
-              listing.seller_label?.charAt(0) || 'S'
-            ),
-            e('div', { className: "min-w-0 flex-1" },
-              e('div', { className: "font-bold text-white text-sm break-words leading-tight mb-1" }, listing.seller_label),
-              e('div', { className: "text-xs text-stone-400" }, `Student at ${campus.fullName}`),
-              e('div', { className: "text-[11px] text-blue-400 font-semibold mt-0.5" }, `${listing.hostel} • On-Campus Spot`)
-            )
-          )
-        ),
-
-        /* Campus Pings & Live Chat Card */
-        e('div', { className: "bg-gradient-to-br from-[#0C1428] via-[#090E1A] to-[#060911] border border-[#0052FF]/50 text-white p-6 rounded-3xl space-y-4 shadow-2xl glow-cobalt relative overflow-hidden" },
-          e('div', { className: "absolute -top-16 -right-16 w-40 h-40 bg-[#0052FF]/25 rounded-full blur-3xl pointer-events-none animate-float" }),
-          e('div', { className: "flex items-center gap-2.5 relative z-10" },
-            e('div', { className: "w-10 h-10 rounded-xl bg-[#0052FF]/20 border border-[#0052FF]/60 flex items-center justify-center text-[#CCFF00]" },
-              e(Icon, { name: "MessageCircle", className: "w-5 h-5" })
+          e('div', { className: 'grid grid-cols-2 gap-3 text-xs bg-[#060911] border border-[#1A2640] rounded-xl p-3.5 mb-5' },
+            e('div', null,
+              e('span', { className: 'text-slate-500 block' }, 'Condition'),
+              e('span', { className: 'text-white font-semibold' }, listing.condition || 'Good')
             ),
             e('div', null,
-              e('h3', { className: "font-display font-bold text-lg text-white flex items-center gap-2" },
-                'Campus Live Chat',
-                e('span', { className: "w-2 h-2 rounded-full bg-[#CCFF00] animate-pulse" })
-              ),
-              e('p', { className: "text-[11px] text-blue-300" }, 'Canned pings • Instant live chat stream')
+              e('span', { className: 'text-slate-500 block' }, 'College'),
+              e('span', { className: 'text-white font-semibold' }, formatCampusTag(listing.campus))
+            ),
+            e('div', { className: 'col-span-2' },
+              e('span', { className: 'text-slate-500 block' }, 'Pickup Spot'),
+              e('span', { className: 'text-white font-semibold' }, listing.hostel || 'On Campus')
             )
           ),
 
-          pingSuccessToast && e('div', { className: "bg-[#CCFF00] text-[#060911] p-3 rounded-xl text-xs font-black flex items-center gap-2 animate-bounce shadow-lg relative z-10" },
-            e(Icon, { name: "CheckCircle2", className: "w-4 h-4" }),
-            e('span', null, 'Ping sent to seller! Check your live chat stream.')
+          // Public Safe Seller Box (never leaks private email/phone)
+          e('div', { className: 'border-t border-[#1A2640] pt-4 mb-5 flex items-center gap-3' },
+            e('div', { className: 'w-10 h-10 rounded-full bg-[#0052FF] text-white font-bold flex items-center justify-center flex-shrink-0' },
+              (listing.seller_name || 'S').charAt(0).toUpperCase()
+            ),
+            e('div', null,
+              e('div', { className: 'text-sm font-bold text-white' }, listing.seller_name || 'Verified Student'),
+              e('div', { className: 'text-xs text-slate-400' }, listing.seller_college || formatCampusTag(listing.campus))
+            )
           ),
 
-          e('button', {
-            onClick: () => {
-              if (!user) onOpenAuthModal();
-              else setShowChatModal(true);
-            },
-            className: "w-full bg-[#CCFF00] hover:bg-[#B5E600] text-[#060911] font-black py-3.5 rounded-xl text-xs shadow-xl shadow-[#CCFF00]/25 hover:shadow-[#CCFF00]/45 transition-all transform hover:-translate-y-0.5 active:scale-95 flex items-center justify-center gap-2 shimmer-btn relative z-10 cursor-pointer uppercase tracking-wide"
-          },
-            e(Icon, { name: "MessageCircle", className: "w-4 h-4 stroke-[2.5]" }),
-            e('span', null, '💬 Open Live Buyer-Seller Chat')
-          ),
-
-          e('div', { className: "space-y-2 pt-3 border-t border-[#1A2640] relative z-10" },
-            e('div', { className: "text-[11px] font-bold text-[#CCFF00] uppercase tracking-wider" }, 'Quick 1-Click Pings:'),
-            CANNED_PINGS.map((pingText) => 
+          // Owner / Admin Controls
+          canManage ? e('div', { className: 'space-y-2 pt-3 border-t border-[#1A2640]' },
+            e('div', { className: 'text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2' }, 'Manage Advertisement'),
+            e('div', { className: 'grid grid-cols-2 gap-2' },
               e('button', {
-                key: pingText,
-                onClick: () => handleQuickPingClick(pingText),
-                className: "w-full text-left bg-[#060911]/80 hover:bg-[#111A2E] border border-[#1A2640] hover:border-[#3874FF] p-2.5 rounded-xl text-xs text-stone-200 font-medium transition-all flex items-center justify-between group cursor-pointer"
+                type: 'button',
+                onClick: () => onEditListing(listing),
+                className: 'flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#0052FF] hover:bg-[#2563EB] text-white text-xs font-bold'
               },
-                e('span', null, `"${pingText}"`),
-                e(Icon, { name: "ChevronRight", className: "w-4 h-4 text-[#CCFF00] group-hover:translate-x-1 transition-transform" })
-              )
+                e(Icon, { name: 'Edit2', className: 'w-3.5 h-3.5' }),
+                'Edit Ad'
+              ),
+              e('button', {
+                type: 'button',
+                disabled: actionBusy,
+                onClick: handleToggleSold,
+                className: 'flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#060911] border border-[#1A2640] hover:border-[#CCFF00] text-white text-xs font-bold'
+              }, listing.status === 'sold' ? 'Mark Active' : 'Mark Sold')
+            ),
+            e('button', {
+              type: 'button',
+              disabled: actionBusy,
+              onClick: handleDelete,
+              className: 'w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-xs font-bold'
+            },
+              e(Icon, { name: 'Trash2', className: 'w-3.5 h-3.5' }),
+              'Delete Advertisement'
             )
-          )
+          ) : null,
+
+          // Contact Seller Form (only for logged-in buyers who aren't the owner, or prompt login)
+          !isOwner && listing.status === 'active' ? e('div', { className: 'pt-3 border-t border-[#1A2640]' },
+            e('h4', { className: 'text-xs font-bold uppercase tracking-wider text-slate-300 mb-2' }, 'Message Seller via Email'),
+            currentUser
+              ? e('form', { onSubmit: handleInquire, className: 'space-y-2.5' },
+                  e('textarea', {
+                    required: true,
+                    rows: 3,
+                    value: message,
+                    onChange: ev => setMessage(ev.target.value),
+                    placeholder: 'Hi, is this item still available? Where can we meet on campus?',
+                    className: 'w-full bg-[#060911] border border-[#1A2640] focus:border-[#0052FF] rounded-lg px-3 py-2 text-xs text-white outline-none resize-none'
+                  }),
+                  inquiryFeedback ? e('div', { className: 'text-xs text-[#CCFF00] font-medium' }, inquiryFeedback) : null,
+                  e('button', {
+                    type: 'submit',
+                    disabled: sending,
+                    className: 'w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#CCFF00] hover:bg-[#d9ff33] text-[#060911] font-extrabold text-xs'
+                  },
+                    e(Icon, { name: 'Send', className: 'w-3.5 h-3.5' }),
+                    sending ? 'Sending...' : 'Send Inquiry to Seller'
+                  )
+                )
+              : e('button', {
+                  type: 'button',
+                  onClick: () => onOpenAuth('login'),
+                  className: 'w-full py-2.5 rounded-lg bg-[#0052FF] hover:bg-[#2563EB] text-white font-bold text-xs'
+                }, 'Login to Contact Seller')
+          ) : null
         )
-
       )
-    ),
-
-    /* Similar Ads */
-    similarAds.length > 0 && e('section', { className: "space-y-4 pt-6 border-t border-[#1A2640]" },
-      e('h2', { className: "font-display font-black text-xl text-white flex items-center gap-2" },
-        e('span', { className: "w-2 h-2 rounded-full bg-[#3874FF]" }),
-        `Similar Ads in ${campus.name}`
-      ),
-      e('div', { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" },
-        similarAds.map(sim => 
-          e(ListingCard, {
-            key: sim.id,
-            listing: sim,
-            onSelect: onSelectListing,
-            onFavoriteClick: onOpenAuthModal
-          })
-        )
-      )
-    ),
-
-    showChatModal && e(ChatModal, {
-      listing,
-      onClose: () => setShowChatModal(false)
-    })
+    )
   );
 };

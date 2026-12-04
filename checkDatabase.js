@@ -12,10 +12,10 @@ env.split('\n').forEach(line => {
   if (k && v.length) config[k.trim()] = v.join('=').trim().replace(/^["']|["']$/g, '');
 });
 
-const SUPABASE_URL = config.SUPABASE_URL || 'https://nwoqmravjqbobjqjitua.supabase.co';
-const SUPABASE_ANON_KEY = config.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im53b3FtcmF2anFib2JqcWppdHVhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4OTA0MjAsImV4cCI6MjEwNzQ2NjQyMH0.VcYJDQQLYHw73mIMXvhALtYEhg4AnxXXyfDpzWOex4Y';
-const GMAIL_USER = config.GMAIL_USER || 'pulianil72@gmail.com';
-const GMAIL_PASS = (config.GMAIL_APP_PASSWORD || 'xvcd adrx ggle sgkn').replace(/\s+/g, '');
+const SUPABASE_URL = config.SUPABASE_URL || process.env.SUPABASE_URL || '';
+const SUPABASE_ANON_KEY = config.SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
+const GMAIL_USER = config.GMAIL_USER || process.env.GMAIL_USER || '';
+const GMAIL_PASS = (config.GMAIL_APP_PASSWORD || process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
 
 console.log('\n===============================================================');
 console.log('   📊 STUDENT SHOP DATABASE & EMAIL SYSTEM DIAGNOSTICS');
@@ -31,14 +31,16 @@ console.log(`   - SQL Schema File:    supabase_schema.sql`);
 async function checkSupabase() {
   console.log('\n☁️  2. TESTING SUPABASE CLOUD DATABASE:');
   try {
+    const activeKey = config.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY;
+    const headers = { apikey: activeKey };
+    if (!activeKey.startsWith('sb_secret_') && !activeKey.startsWith('sb_publishable_')) {
+      headers.Authorization = `Bearer ${activeKey}`;
+    }
     const url = new URL(SUPABASE_URL + '/rest/v1/listings?select=count');
     await new Promise((resolve) => {
       const req = https.request(url, {
         method: 'GET',
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`
-        },
+        headers,
         timeout: 5000
       }, res => {
         let data = '';
@@ -124,16 +126,18 @@ function checkSmtp() {
 }
 
 async function main() {
+  console.log(`   - Service Role Key:   ${(config.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY) ? 'SET' : 'MISSING'}`);
+  console.log(`   - Session Secret:     ${(config.SESSION_SECRET || process.env.SESSION_SECRET) ? 'SET' : 'MISSING (dev fallback)'}`);
+  console.log(`   - Super Admin Pass:   ${(config.SUPER_ADMIN_INITIAL_PASSWORD || process.env.SUPER_ADMIN_INITIAL_PASSWORD) ? 'SET' : 'MISSING'}`);
+
   await checkSupabase();
   await checkSmtp();
 
-  console.log('\n📦 4. DATABASE SEED DATA IN STORAGE:');
+  console.log('\n📦 4. MARKETPLACE CATALOG METADATA:');
   try {
-    const { CAMPUSES, SEED_LISTINGS } = await import('./src/seedData.js');
-    const rvrItems = SEED_LISTINGS.filter(l => l.campus === 'rvr-jc');
-    console.log(`   - Default College:    ${CAMPUSES[0].fullName} (${CAMPUSES[0].city})`);
-    console.log(`   - RVR & JC Items:     ${rvrItems.length} active campus listings`);
-    console.log(`   - Total Seed Items:   ${SEED_LISTINGS.length} across all engineering colleges`);
+    const { CAMPUSES, CATEGORIES } = await import('./src/seedData.js');
+    console.log(`   - Supported Campuses: ${CAMPUSES.length} (${CAMPUSES[0].name} & others)`);
+    console.log(`   - Product Categories: ${CATEGORIES.length}`);
   } catch (e) {
     console.log(`   Notice: ${e.message}`);
   }

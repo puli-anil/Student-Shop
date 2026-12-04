@@ -1,28 +1,30 @@
 /**
- * Client-Side Image Compressor & Validator
- * Accepts desktop/mobile image files and compresses to compact JPEG under ~140 KB
- * so ads store reliably in both cloud DB and localStorage.
+ * Client-Side Image Validator & WebP Compressor
+ * Enforces JPG, PNG, and WEBP image types and compresses uploads to ~120 KB WebP
+ * (with JPEG fallback) to save Supabase Cloud Object Storage space.
  */
-export const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB max input guard
-const TARGET_DATA_URL_CHARS = 180 * 1024; // ~135 KB binary equivalent
+export const MAX_INPUT_IMAGE_BYTES = 8 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 1.5 * 1024 * 1024;
+const TARGET_DATA_URL_CHARS = 160 * 1024; // ~120 KB binary equivalent
 
-const IMAGE_EXT_REGEX = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
+const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED_EXT_REGEX = /\.(jpe?g|png|webp)$/i;
 
 export function isSupportedImageFile(file) {
   if (!file) return false;
-  if (file.type && file.type.startsWith('image/')) return true;
-  if (!file.type && file.name && IMAGE_EXT_REGEX.test(file.name)) return true;
+  if (file.type && ALLOWED_MIME_TYPES.has(file.type.toLowerCase())) return true;
+  if (!file.type && file.name && ALLOWED_EXT_REGEX.test(file.name)) return true;
   return false;
 }
 
-export function compressImage(file, maxWidth = 800, maxQuality = 0.72) {
+export function compressImage(file, maxWidth = 800, maxQuality = 0.76) {
   return new Promise((resolve, reject) => {
     if (!isSupportedImageFile(file)) {
-      return reject(new Error('Please select a JPG, PNG, or WEBP image file.'));
+      return reject(new Error('Only JPG, PNG, and WEBP image files are allowed.'));
     }
 
-    if (file.size > MAX_IMAGE_SIZE_BYTES) {
-      return reject(new Error('Photo is larger than 10 MB. Please choose a smaller image.'));
+    if (file.size > MAX_INPUT_IMAGE_BYTES) {
+      return reject(new Error('Selected image is over 8 MB. Please pick a smaller photo.'));
     }
 
     const reader = new FileReader();
@@ -50,24 +52,34 @@ export function compressImage(file, maxWidth = 800, maxQuality = 0.72) {
           return reject(new Error('Unable to process photo in this browser.'));
         }
 
-        // Fill dark backdrop first so transparent PNGs never turn corrupted
         ctx.fillStyle = '#060911';
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
 
+        // Prefer compact WebP; fall back cleanly to JPEG if browser cannot encode WebP
         let quality = maxQuality;
-        let compressed = canvas.toDataURL('image/jpeg', quality);
-
-        while (compressed.length > TARGET_DATA_URL_CHARS && quality > 0.35) {
-          quality = Number((quality - 0.12).toFixed(2));
-          compressed = canvas.toDataURL('image/jpeg', quality);
+        let targetMime = 'image/webp';
+        let compressed = canvas.toDataURL(targetMime, quality);
+        if (!compressed.startsWith('data:image/webp')) {
+          targetMime = 'image/jpeg';
+          compressed = canvas.toDataURL(targetMime, quality);
         }
 
-        resolve(compressed);
+        while (compressed.length > TARGET_DATA_URL_CHARS && quality > 0.36) {
+          quality = Number((quality - 0.12).toFixed(2));
+          compressed = canvas.toDataURL(targetMime, quality);
+        }
+
+        const approxBytes = Math.ceil((compressed.length * 3) / 4);
+        if (approxBytes > MAX_UPLOAD_BYTES) {
+          return reject(new Error('Compressed image still exceeds 1.5 MB limit. Choose a smaller photo.'));
+        }
+
+        resolve({ dataUrl: compressed, mimeType: targetMime });
       };
 
       img.onerror = () => {
-        reject(new Error('Could not decode this photo format. Try taking a screenshot or choosing a JPG/PNG image.'));
+        reject(new Error('Could not read image file. Please select a valid JPG, PNG, or WEBP photo.'));
       };
     };
 
