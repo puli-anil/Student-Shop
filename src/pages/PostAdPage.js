@@ -1,6 +1,6 @@
 import React from 'react';
 import { Icon } from '../components/Icons.js';
-import { CATEGORIES } from '../seedData.js';
+import { CATEGORIES, CAMPUSES } from '../seedData.js';
 import { store } from '../store.js';
 import { compressImage } from '../utils/imageCompressor.js';
 
@@ -22,13 +22,19 @@ export const PostAdPage = ({ onNavigate, onPublished, onOpenAuthModal }) => {
   const [description, setDescription] = React.useState('');
   const [price, setPrice] = React.useState('');
   const [condition, setCondition] = React.useState('Good');
+  const [targetCampusId, setTargetCampusId] = React.useState(campus.id);
   const [hostel, setHostel] = React.useState(user?.hostel || campus.hostels[0]);
 
+  const activeTargetCampus = CAMPUSES.find(c => c.id === targetCampusId);
+  const availableSpots = targetCampusId === 'all-campuses'
+    ? [...new Set(CAMPUSES.flatMap(c => c.hostels))]
+    : (activeTargetCampus?.hostels || campus.hostels);
+
   React.useEffect(() => {
-    if (!campus.hostels.includes(hostel)) {
-      setHostel(campus.hostels[0]);
+    if (!availableSpots.includes(hostel)) {
+      setHostel(availableSpots[0]);
     }
-  }, [campus.id, hostel]);
+  }, [targetCampusId, campus.id, hostel]);
   const [imageUrl, setImageUrl] = React.useState('');
   const [isCompressing, setIsCompressing] = React.useState(false);
   const [isPublishing, setIsPublishing] = React.useState(false);
@@ -112,6 +118,7 @@ export const PostAdPage = ({ onNavigate, onPublished, onOpenAuthModal }) => {
         price_label: Number(price) > 0 ? `₹ ${Number(price).toLocaleString('en-IN')}` : 'Free',
         category,
         condition,
+        campus: targetCampusId,
         hostel,
         image_url: finalImage,
         featured,
@@ -140,7 +147,9 @@ export const PostAdPage = ({ onNavigate, onPublished, onOpenAuthModal }) => {
       e('div', { className: "flex items-center justify-between text-xs font-bold relative z-10" },
         e('span', { className: "text-blue-300 flex items-center gap-1.5" },
           e('span', { className: "w-2 h-2 rounded-full bg-[#CCFF00] animate-pulse" }),
-          `Posting on ${campus.name}`
+          targetCampusId === 'all-campuses'
+            ? 'Posting to All Colleges'
+            : `Posting on ${activeTargetCampus?.name || campus.name}`
         ),
         e('span', { className: "text-[#CCFF00]" }, `Step ${step} of 3`)
       ),
@@ -156,6 +165,14 @@ export const PostAdPage = ({ onNavigate, onPublished, onOpenAuthModal }) => {
           className: "bg-gradient-to-r from-[#0052FF] to-[#CCFF00] h-full transition-all duration-500 ease-out glow-acid",
           style: { width: `${(step / 3) * 100}%` }
         })
+      )
+    ),
+
+    store.cloudStatus === 'offline' && e('div', { className: "bg-amber-950/60 border border-amber-500/50 text-amber-200 px-4 py-3 rounded-2xl text-xs flex items-start gap-2.5 animate-in" },
+      e(Icon, { name: "AlertCircle", className: "w-4 h-4 shrink-0 text-[#CCFF00] mt-0.5" }),
+      e('div', { className: "space-y-1" },
+        e('div', { className: "font-bold text-white" }, 'Cloud Database Currently Offline — Saved Locally Only'),
+        e('div', { className: "text-[11px] text-amber-200/90" }, 'Your ad will appear on this browser right away, but other students on other phones cannot see it until the Supabase cloud database is active again.')
       )
     ),
 
@@ -279,6 +296,30 @@ export const PostAdPage = ({ onNavigate, onPublished, onOpenAuthModal }) => {
 
         e('div', { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },
           e('div', null,
+            e('label', { className: "block text-xs font-bold text-stone-300 mb-1.5" }, 'College / Visibility *'),
+            e('select', {
+              value: targetCampusId,
+              onChange: (evt) => setTargetCampusId(evt.target.value),
+              className: inputClass
+            },
+              CAMPUSES.map(c => e('option', { key: c.id, value: c.id, className: optionClass }, `${c.name} (${c.city})`)),
+              e('option', { value: "all-campuses", className: optionClass }, '🌐 All Colleges (Visible Everywhere)')
+            )
+          ),
+          e('div', null,
+            e('label', { className: "block text-xs font-bold text-stone-300 mb-1.5" }, 'Preferred On-Campus Pickup Spot'),
+            e('select', {
+              value: hostel,
+              onChange: (evt) => setHostel(evt.target.value),
+              className: inputClass
+            },
+              availableSpots.map(h => e('option', { key: h, value: h, className: optionClass }, h))
+            )
+          )
+        ),
+
+        e('div', { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },
+          e('div', null,
             e('label', { className: "block text-xs font-bold text-stone-300 mb-1.5" }, 'Price (₹) *'),
             e('input', {
               type: "number",
@@ -289,29 +330,49 @@ export const PostAdPage = ({ onNavigate, onPublished, onOpenAuthModal }) => {
               className: inputClass
             })
           ),
-          e('div', null,
-            e('label', { className: "block text-xs font-bold text-stone-300 mb-1.5" }, 'Preferred On-Campus Pickup Spot'),
+          kind === 'marketplace' && e('div', null,
+            e('label', { className: "block text-xs font-bold text-stone-300 mb-1.5" }, 'Item Condition'),
             e('select', {
-              value: hostel,
-              onChange: (evt) => setHostel(evt.target.value),
+              value: condition,
+              onChange: (evt) => setCondition(evt.target.value),
               className: inputClass
             },
-              campus.hostels.map(h => e('option', { key: h, value: h, className: optionClass }, h))
+              e('option', { value: "Brand new", className: optionClass }, 'Brand New'),
+              e('option', { value: "Like new", className: optionClass }, 'Like New'),
+              e('option', { value: "Good", className: optionClass }, 'Good Condition'),
+              e('option', { value: "Fair", className: optionClass }, 'Fair / Usable')
             )
-          )
-        ),
-
-        kind === 'marketplace' && e('div', null,
-          e('label', { className: "block text-xs font-bold text-stone-300 mb-1.5" }, 'Item Condition'),
-          e('select', {
-            value: condition,
-            onChange: (evt) => setCondition(evt.target.value),
-            className: inputClass
-          },
-            e('option', { value: "Brand new", className: optionClass }, 'Brand New'),
-            e('option', { value: "Like new", className: optionClass }, 'Like New'),
-            e('option', { value: "Good", className: optionClass }, 'Good Condition'),
-            e('option', { value: "Fair", className: optionClass }, 'Fair / Usable')
+          ),
+          kind === 'roommate' && e('div', null,
+            e('label', { className: "block text-xs font-bold text-stone-300 mb-1.5" }, 'Occupancy Type'),
+            e('input', {
+              type: "text",
+              value: occupancy,
+              onChange: (evt) => setOccupancy(evt.target.value),
+              placeholder: "e.g. 3 Sharing AC / 2 BHK",
+              className: inputClass
+            })
+          ),
+          kind === 'lostfound' && e('div', null,
+            e('label', { className: "block text-xs font-bold text-stone-300 mb-1.5" }, 'Lost or Found Status'),
+            e('select', {
+              value: lostFoundStatus,
+              onChange: (evt) => setLostFoundStatus(evt.target.value),
+              className: inputClass
+            },
+              e('option', { value: "LOST", className: optionClass }, 'LOST Item'),
+              e('option', { value: "FOUND", className: optionClass }, 'FOUND Item')
+            )
+          ),
+          kind === 'service' && e('div', null,
+            e('label', { className: "block text-xs font-bold text-stone-300 mb-1.5" }, 'Subject / Skill'),
+            e('input', {
+              type: "text",
+              value: subject,
+              onChange: (evt) => setSubject(evt.target.value),
+              placeholder: "e.g. Engineering Maths / AutoCAD",
+              className: inputClass
+            })
           )
         ),
 
@@ -377,7 +438,7 @@ export const PostAdPage = ({ onNavigate, onPublished, onOpenAuthModal }) => {
             e('div', null,
               e('div', { className: "font-bold text-white text-sm" }, title || 'Untitled Ad'),
               e('div', { className: "font-display font-black text-xl text-[#CCFF00]" }, `₹ ${price || '0'}`),
-              e('div', { className: "text-xs text-stone-400" }, `${hostel} Hostel • ${campus.name}`)
+              e('div', { className: "text-xs text-stone-400" }, `${hostel} • ${targetCampusId === 'all-campuses' ? 'All Colleges' : (activeTargetCampus?.name || campus.name)}`)
             )
           )
         ),

@@ -4,7 +4,7 @@ import { ListingCard } from '../components/ListingCard.js';
 import { ChatModal } from '../components/ChatModal.js';
 import { store } from '../store.js';
 import { CANNED_PINGS } from '../seedData.js';
-import { formatPrice } from '../utils/formatters.js';
+import { formatPrice, FALLBACK_LISTING_IMAGE, handleListingImageError } from '../utils/formatters.js';
 
 const e = React.createElement;
 
@@ -55,7 +55,11 @@ export const ListingDetailPage = ({
 
   const campus = store.selectedCampus;
   const similarAds = store.listings
-    .filter(l => l.campus === listing.campus && l.id !== listing.id && (l.category === listing.category || l.listing_kind === listing.listing_kind))
+    .filter(l =>
+      (l.campus === listing.campus || l.campus === 'all-campuses' || listing.campus === 'all-campuses') &&
+      l.id !== listing.id &&
+      (l.category === listing.category || l.listing_kind === listing.listing_kind)
+    )
     .slice(0, 4);
 
   const handleCopyLink = () => {
@@ -84,6 +88,18 @@ export const ListingDetailPage = ({
 
   return e('div', { className: "space-y-8 pb-12 page-enter" },
     
+    listing._localOnly && e('div', { className: "bg-amber-950/60 border border-amber-500/50 text-amber-200 px-4 py-3 rounded-2xl text-xs flex items-center justify-between gap-3 animate-in" },
+      e('div', { className: "flex items-center gap-2" },
+        e(Icon, { name: "AlertCircle", className: "w-4 h-4 shrink-0 text-[#CCFF00]" }),
+        e('span', null, 'Saved on this device only — Cloud database is offline/paused, so friends on other phones cannot see this ad yet.')
+      ),
+      e('button', {
+        type: "button",
+        onClick: () => store.syncWithSupabase(),
+        className: "px-3 py-1.5 rounded-lg bg-[#CCFF00] text-[#060911] font-black text-[11px] shrink-0 cursor-pointer"
+      }, 'Retry Sync')
+    ),
+
     /* Top bar */
     e('div', { className: "flex items-center justify-between" },
       e('button', {
@@ -119,7 +135,12 @@ export const ListingDetailPage = ({
       /* Left Column */
       e('div', { className: "md:col-span-2 space-y-6" },
         e('div', { className: "bg-[#0C1220] border border-[#1A2640] rounded-3xl overflow-hidden shadow-xl relative aspect-[4/3] sm:aspect-[16/10] flex items-center justify-center group" },
-          e('img', { src: listing.image_url, alt: listing.title, className: "w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500" }),
+          e('img', {
+            src: listing.image_url || FALLBACK_LISTING_IMAGE,
+            alt: listing.title,
+            onError: handleListingImageError,
+            className: "w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
+          }),
           listing.featured && e('div', { className: "absolute top-4 left-4 bg-[#CCFF00] text-[#060911] font-black text-xs px-3 py-1 rounded-lg uppercase tracking-wider flex items-center gap-1.5 shadow-lg glow-acid" },
             e(Icon, { name: "Sparkles", className: "w-3.5 h-3.5 fill-[#060911]" }),
             'Featured Listing'

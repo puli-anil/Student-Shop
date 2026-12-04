@@ -1,7 +1,7 @@
 import React from 'react';
 import { Icon } from '../components/Icons.js';
 import { store } from '../store.js';
-import { formatTimeAgo, formatPrice } from '../utils/formatters.js';
+import { formatTimeAgo, formatPrice, formatCampusTag, FALLBACK_LISTING_IMAGE, handleListingImageError } from '../utils/formatters.js';
 
 const e = React.createElement;
 
@@ -14,7 +14,11 @@ export const MyAdsPage = ({ onNavigate, onSelectListing, onOpenAuthModal }) => {
     const syncMyAds = () => {
       const current = store.currentUser;
       if (current) {
-        setListings(store.listings.filter(l => l.user_id === current.id));
+        const userEmail = (current.email || '').toLowerCase();
+        setListings(store.listings.filter(l =>
+          l.user_id === current.id ||
+          (userEmail && (l.seller_label || '').toLowerCase().startsWith(userEmail))
+        ));
         setPings([...store.pings]);
       } else {
         setListings([]);
@@ -84,7 +88,11 @@ export const MyAdsPage = ({ onNavigate, onSelectListing, onOpenAuthModal }) => {
           e('span', { className: "w-2.5 h-2.5 rounded-full bg-[#0052FF]" }),
           `My Active Ads (${listings.length})`
         ),
-        e('span', { className: "text-xs text-stone-400" }, 'Manage your listings')
+        e('button', {
+          type: "button",
+          onClick: () => store.syncWithSupabase(),
+          className: "text-xs font-bold text-[#CCFF00] hover:underline cursor-pointer"
+        }, store.cloudStatus === 'offline' ? '⚠️ Cloud Offline • Retry Sync' : '↻ Sync Cloud')
       ),
 
       listings.length === 0 ? e('div', { className: "bg-[#0C1220] border border-[#1A2640] rounded-3xl p-12 text-center space-y-3 shadow-xl" },
@@ -105,8 +113,14 @@ export const MyAdsPage = ({ onNavigate, onSelectListing, onOpenAuthModal }) => {
             className: "bg-[#0C1220] border border-[#1A2640] hover:border-[#3874FF] rounded-2xl overflow-hidden shadow-lg card-cyber cursor-pointer flex flex-col justify-between group"
           },
             e('div', { className: "relative aspect-[16/10] bg-[#060911] overflow-hidden" },
-              e('img', { src: listing.image_url, alt: listing.title, className: "w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" }),
+              e('img', {
+                src: listing.image_url || FALLBACK_LISTING_IMAGE,
+                alt: listing.title,
+                onError: handleListingImageError,
+                className: "w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              }),
               listing.featured && e('span', { className: "absolute top-2 left-2 bg-[#CCFF00] text-[#060911] text-[10px] font-black px-2 py-0.5 rounded uppercase shadow" }, 'Featured'),
+              listing._localOnly && e('span', { className: "absolute bottom-2 left-2 bg-amber-500 text-stone-950 text-[10px] font-black px-2 py-0.5 rounded uppercase shadow" }, 'Local Only'),
               e('button', {
                 onClick: (evt) => handleDelete(listing.id, evt),
                 className: "absolute top-2 right-2 p-2 rounded-full bg-[#060911]/80 border border-[#1A2640] hover:bg-rose-600 hover:border-rose-500 text-stone-300 hover:text-white transition-all cursor-pointer",
@@ -121,7 +135,7 @@ export const MyAdsPage = ({ onNavigate, onSelectListing, onOpenAuthModal }) => {
               ),
               e('h3', { className: "font-semibold text-stone-200 group-hover:text-white text-xs line-clamp-2 transition-colors" }, listing.title),
               e('div', { className: "pt-2 border-t border-[#1A2640] flex items-center justify-between text-[11px] text-stone-400" },
-                e('span', { className: "text-blue-400 font-medium" }, `${listing.hostel} Hostel`),
+                e('span', { className: "text-blue-400 font-medium" }, `${listing.hostel} • ${formatCampusTag(listing.campus)}`),
                 e('span', { className: "text-stone-500" }, formatTimeAgo(listing.created_at))
               )
             )

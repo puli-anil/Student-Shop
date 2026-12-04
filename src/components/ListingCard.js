@@ -1,7 +1,7 @@
 import React from 'react';
 import { Icon } from './Icons.js';
 import { store } from '../store.js';
-import { formatTimeAgo, formatPrice } from '../utils/formatters.js';
+import { formatTimeAgo, formatPrice, formatCampusTag, FALLBACK_LISTING_IMAGE, handleListingImageError } from '../utils/formatters.js';
 
 const e = React.createElement;
 
@@ -44,8 +44,9 @@ export const ListingCard = ({ listing, onSelect, onFavoriteClick }) => {
   },
     e('div', { className: "relative aspect-[4/3] bg-[#060911] overflow-hidden" },
       e('img', {
-        src: listing.image_url,
+        src: listing.image_url || FALLBACK_LISTING_IMAGE,
         alt: listing.title,
+        onError: handleListingImageError,
         className: "w-full h-full object-cover group-hover:scale-105 transition-transform duration-300",
         loading: "lazy"
       }),
@@ -76,7 +77,7 @@ export const ListingCard = ({ listing, onSelect, onFavoriteClick }) => {
       e('div', { className: "pt-2.5 border-t border-[#1A2640] flex items-center justify-between text-xs text-stone-400" },
         e('div', { className: "flex items-center gap-1 font-medium text-stone-300 truncate max-w-[65%]" },
           e(Icon, { name: "Building2", className: "w-3.5 h-3.5 text-[#3874FF] shrink-0" }),
-          e('span', { className: "truncate" }, `${listing.hostel}, ${listing.campus?.split('-')[0]?.toUpperCase()}`)
+          e('span', { className: "truncate" }, `${listing.hostel}, ${formatCampusTag(listing.campus)}`)
         ),
         e('span', { className: "text-[11px] text-stone-500 shrink-0" }, formatTimeAgo(listing.created_at))
       )

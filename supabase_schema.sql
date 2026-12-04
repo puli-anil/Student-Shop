@@ -1,6 +1,7 @@
 -- ====================================================================
 -- STUDENT SHOP - SUPABASE DATABASE SCHEMA FOR HYPERLOCAL CAMPUS MARKETPLACE
 -- Paste this script into your Supabase Dashboard -> SQL Editor and click RUN
+-- Safe to re-run multiple times without duplicate policy errors!
 -- ====================================================================
 
 -- 1. Create Campuses Table
@@ -67,18 +68,29 @@ ALTER TABLE listings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 
--- Allow Public Reads & Writes so students can post & view items without auth friction
+-- Drop existing policies cleanly so re-running never fails with ERROR 42710
+DROP POLICY IF EXISTS "Public read campuses" ON campuses;
+DROP POLICY IF EXISTS "Public insert campuses" ON campuses;
 CREATE POLICY "Public read campuses" ON campuses FOR SELECT USING (true);
 CREATE POLICY "Public insert campuses" ON campuses FOR INSERT WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Public read listings" ON listings;
+DROP POLICY IF EXISTS "Public insert listings" ON listings;
+DROP POLICY IF EXISTS "Public update listings" ON listings;
+DROP POLICY IF EXISTS "Public delete listings" ON listings;
 CREATE POLICY "Public read listings" ON listings FOR SELECT USING (true);
 CREATE POLICY "Public insert listings" ON listings FOR INSERT WITH CHECK (true);
 CREATE POLICY "Public update listings" ON listings FOR UPDATE USING (true);
 CREATE POLICY "Public delete listings" ON listings FOR DELETE USING (true);
 
+DROP POLICY IF EXISTS "Public read pings" ON pings;
+DROP POLICY IF EXISTS "Public insert pings" ON pings;
 CREATE POLICY "Public read pings" ON pings FOR SELECT USING (true);
 CREATE POLICY "Public insert pings" ON pings FOR INSERT WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Public read profiles" ON profiles;
+DROP POLICY IF EXISTS "Public insert profiles" ON profiles;
+DROP POLICY IF EXISTS "Public update profiles" ON profiles;
 CREATE POLICY "Public read profiles" ON profiles FOR SELECT USING (true);
 CREATE POLICY "Public insert profiles" ON profiles FOR INSERT WITH CHECK (true);
 CREATE POLICY "Public update profiles" ON profiles FOR UPDATE USING (true);

@@ -41,14 +41,50 @@ async function hashPassword(password) {
   return password;
 }
 
+function getTimestampScore(item) {
+  if (!item || !item.created_at) return 0;
+  // Seed items use human strings ("2 hours ago"); real posted ads use ISO strings
+  if (typeof item.created_at === 'string' && !/^\d{4}-\d{2}-\d{2}/.test(item.created_at)) {
+    return 0;
+  }
+  const parsed = Date.parse(item.created_at);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function toDbListingPayload(item) {
+  return {
+    id: item.id,
+    user_id: item.user_id,
+    title: item.title,
+    description: item.description,
+    price: Number(item.price) || 0,
+    price_label: item.price_label,
+    category: item.category,
+    condition: item.condition || 'Good',
+    campus: item.campus,
+    hostel: item.hostel,
+    city: item.city,
+    image_url: item.image_url,
+    featured: Boolean(item.featured),
+    listing_kind: item.listing_kind || 'marketplace',
+    extra: item.extra || {},
+    seller_label: item.seller_label,
+    verified: Boolean(item.verified),
+    created_at: item.created_at
+  };
+}
+
 export class CampusStore {
   constructor() {
     this.listeners = new Set();
+    this.cloudStatus = 'checking'; // 'checking' | 'connected' | 'offline'
+    this.cloudError = '';
+    this._lastSyncAt = 0;
 
     // Load persisted campus or default to R.V.R. & J.C. College of Engineering (#1 campus)
     const savedCampusId = localStorage.getItem(STORAGE_KEYS.CAMPUS);
     const defaultCampus = CAMPUSES.find(c => c.id === 'rvr-jc') || CAMPUSES[0];
-    this.selectedCampus = (savedCampusId && savedCampusId !== 'rit-chennai' && CAMPUSES.find(c => c.id === savedCampusId)) || defaultCampus;
+    this.selectedCampus = (savedCampusId && CAMPUSES.find(c => c.id === savedCampusId)) || defaultCampus;
     localStorage.setItem(STORAGE_KEYS.CAMPUS, this.selectedCampus.id);
 
     this.selectedHostel = localStorage.getItem(STORAGE_KEYS.HOSTEL) || 'All Hostels';
@@ -62,11 +98,10 @@ export class CampusStore {
     if (!Array.isArray(parsedListings) || parsedListings.length === 0) {
       parsedListings = [...SEED_LISTINGS];
     } else {
-      const rvrSeedItems = SEED_LISTINGS.filter(l => l.campus === 'rvr-jc');
-      const existingRvrIds = new Set(parsedListings.filter(l => l.campus === 'rvr-jc').map(l => l.id));
-      rvrSeedItems.forEach(item => {
-        if (!existingRvrIds.has(item.id)) {
-          parsedListings.unshift(item);
+      const existingIds = new Set(parsedListings.map(l => l.id));
+      SEED_LISTINGS.forEach(item => {
+        if (!existingIds.has(item.id)) {
+          parsedListings.push(item);
         }
       });
     }
@@ -78,22 +113,66 @@ export class CampusStore {
     this.pings = safeReadJson(STORAGE_KEYS.PINGS, []);
 
     this.syncWithSupabase();
+
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('focus', () => {
+        if (Date.now() - this._lastSyncAt > 15000) {
+          this.syncWithSupabase();
+        }
+      });
+    }
   }
 
   async syncWithSupabase() {
+    this._lastSyncAt = Date.now();
     try {
       const { data: dbListings, error } = await supabase
         .from('listings')
         .select('*')
         .order('created_at', { ascending: false });
 
-      if (!error && Array.isArray(dbListings)) {
+      if (error) {
+        this.cloudStatus = 'offline';
+        this.cloudError = error.message || 'Cloud database error while loading listings.';
+        this.notify();
+        return false;
+      }
+
+      if (Array.isArray(dbListings)) {
+        this.cloudStatus = 'connected';
+        this.cloudError = '';
+
+        // Retry uploading any locally created ads not yet present in cloud DB
+        const dbIds = new Set(dbListings.map(l => l.id));
+        const localUnsyncedAds = this.listings.filter(l => l.id && l.id.startsWith('ad_') && !dbIds.has(l.id));
+        if (localUnsyncedAds.length > 0) {
+          for (const ad of localUnsyncedAds) {
+            try {
+              const { error: retryErr } = await supabase.from('listings').insert([toDbListingPayload(ad)]);
+              if (!retryErr) {
+                delete ad._localOnly;
+                delete ad._syncError;
+                dbListings.unshift(ad);
+                dbIds.add(ad.id);
+              }
+            } catch (e) {}
+          }
+        }
+
         if (dbListings.length > 0) {
-          const rvrSeedItems = SEED_LISTINGS.filter(l => l.campus === 'rvr-jc');
-          const dbRvrIds = new Set(dbListings.filter(l => l.campus === 'rvr-jc').map(l => l.id));
+          // Keep cloud ads + any remaining unsynced local ads + seed fallback items
           const merged = [...dbListings];
-          rvrSeedItems.forEach(item => {
-            if (!dbRvrIds.has(item.id)) merged.push(item);
+          localUnsyncedAds.forEach(ad => {
+            if (!dbIds.has(ad.id)) {
+              merged.unshift(ad);
+              dbIds.add(ad.id);
+            }
+          });
+          SEED_LISTINGS.forEach(item => {
+            if (!dbIds.has(item.id)) {
+              merged.push(item);
+              dbIds.add(item.id);
+            }
           });
 
           this.listings = merged;
@@ -112,9 +191,15 @@ export class CampusStore {
             this.notify();
           }
         }
+        return true;
       }
+      return false;
     } catch (err) {
       console.warn('Supabase sync notice:', err);
+      this.cloudStatus = 'offline';
+      this.cloudError = err?.message || 'Cannot reach cloud database (check Supabase project status).';
+      this.notify();
+      return false;
     }
   }
 
@@ -520,6 +605,15 @@ export class CampusStore {
   async addListing(newListingData) {
     if (!this.currentUser) return null;
 
+    const targetCampusId = newListingData.campus || this.selectedCampus.id;
+    const targetCampus = CAMPUSES.find(c => c.id === targetCampusId);
+    const targetCity = targetCampusId === 'all-campuses'
+      ? 'All Campuses'
+      : (targetCampus?.city || this.selectedCampus.city);
+    const targetCollegeLabel = targetCampusId === 'all-campuses'
+      ? 'All Campuses'
+      : (this.currentUser.college_name || targetCampus?.name || this.selectedCampus.name);
+
     const uniqueId = 'ad_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
     const newListing = {
       id: uniqueId,
@@ -530,30 +624,48 @@ export class CampusStore {
       price_label: newListingData.price_label || (Number(newListingData.price) > 0 ? `₹ ${newListingData.price}` : 'Free'),
       category: newListingData.category,
       condition: newListingData.condition || 'Good',
-      campus: this.selectedCampus.id,
-      hostel: newListingData.hostel || this.selectedCampus.hostels[0],
-      city: this.selectedCampus.city,
+      campus: targetCampusId,
+      hostel: newListingData.hostel || targetCampus?.hostels?.[0] || this.selectedCampus.hostels[0],
+      city: targetCity,
       image_url: newListingData.image_url || DEFAULT_LISTING_IMG,
       featured: Boolean(newListingData.featured),
       listing_kind: newListingData.listing_kind || 'marketplace',
       extra: newListingData.extra || {},
-      seller_label: `${this.currentUser.email || this.currentUser.name} (Verified Student • ${this.currentUser.college_name || this.selectedCampus.name})`,
+      seller_label: `${this.currentUser.email || this.currentUser.name} (Verified Student • ${targetCollegeLabel})`,
       verified: this.currentUser.verified || false,
       created_at: new Date().toISOString()
     };
 
+    if (targetCampus && targetCampus.id !== this.selectedCampus.id) {
+      this.selectedCampus = targetCampus;
+      localStorage.setItem(STORAGE_KEYS.CAMPUS, targetCampus.id);
+    }
+
+    let syncError = '';
+    try {
+      const { error } = await supabase.from('listings').insert([toDbListingPayload(newListing)]);
+      if (error) {
+        syncError = error.message || 'Database rejected listing insert.';
+        console.error('Supabase listing insert error:', error);
+      } else {
+        this.cloudStatus = 'connected';
+        this.cloudError = '';
+      }
+    } catch (err) {
+      syncError = err?.message || 'Could not connect to cloud database.';
+      console.error('Supabase post error:', err);
+    }
+
+    if (syncError) {
+      newListing._localOnly = true;
+      newListing._syncError = syncError;
+      this.cloudStatus = 'offline';
+      this.cloudError = syncError;
+    }
+
     this.listings.unshift(newListing);
     safeWriteJson(STORAGE_KEYS.LISTINGS, this.listings);
     this.notify();
-
-    try {
-      const { error } = await supabase.from('listings').insert([newListing]);
-      if (error) {
-        console.error('Supabase listing insert error:', error);
-      }
-    } catch (err) {
-      console.error('Supabase post error:', err);
-    }
 
     return newListing;
   }
@@ -573,7 +685,7 @@ export class CampusStore {
   }
 
   getListingsForCampus(filters = {}) {
-    let result = this.listings.filter(l => l.campus === this.selectedCampus.id);
+    let result = this.listings.filter(l => l.campus === this.selectedCampus.id || l.campus === 'all-campuses');
 
     if (result.length === 0) {
       result = SEED_LISTINGS.filter(l => l.campus === this.selectedCampus.id);
@@ -625,8 +737,16 @@ export class CampusStore {
       result.sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
     } else if (filters.sort === 'price-high') {
       result.sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
+    } else if (filters.sort === 'fresh') {
+      // Strictly newest ads first (real posted ads appear #1 ahead of seed ads)
+      result.sort((a, b) => getTimestampScore(b) - getTimestampScore(a));
     } else {
-      result.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+      // Default ('newest'): real posted ads first, then featured items, preserving recent order
+      result.sort((a, b) => {
+        const diff = getTimestampScore(b) - getTimestampScore(a);
+        if (diff !== 0) return diff;
+        return (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
+      });
     }
 
     return result;

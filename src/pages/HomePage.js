@@ -18,7 +18,7 @@ export const HomePage = ({ onNavigate, onSelectCategory, onSelectListing, onOpen
   const campus = store.selectedCampus;
   const allCampusListings = store.getListingsForCampus({});
   const featuredListings = store.getListingsForCampus({ featuredOnly: true }).slice(0, 4);
-  const freshListings = allCampusListings.slice(0, 8);
+  const freshListings = store.getListingsForCampus({ sort: 'fresh' }).slice(0, 8);
 
   const hubCards = [
     {
@@ -258,7 +258,14 @@ export const HomePage = ({ onNavigate, onSelectCategory, onSelectListing, onOpen
           e('span', { className: "px-2 py-0.5 rounded bg-[#0052FF] text-white text-[10px] font-black uppercase tracking-wider" }, 'NEW'),
           e('h2', { className: "font-display font-black text-xl sm:text-2xl text-white" }, 'Fresh Campus Drops')
         ),
-        e('span', { className: "text-xs text-stone-400" }, `Posted recently in ${campus.name}`)
+        e('div', { className: "flex items-center gap-2.5" },
+          e('span', { className: "text-xs text-stone-400 hidden sm:inline" }, `Newest first in ${campus.name}`),
+          e('button', {
+            type: "button",
+            onClick: () => store.syncWithSupabase(),
+            className: `text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${store.cloudStatus === 'offline' ? 'bg-amber-950/60 border-amber-500/50 text-amber-300' : 'bg-[#0C1220] border-[#1A2640] hover:border-[#0052FF] text-[#CCFF00]'}`
+          }, store.cloudStatus === 'offline' ? '⚠️ Cloud Offline • Retry' : '↻ Refresh')
+        )
       ),
 
       e('div', { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" },

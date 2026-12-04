@@ -1,6 +1,25 @@
 /**
- * Shared formatting helpers for timestamps and prices across campus views.
+ * Shared formatting helpers & image fallbacks across campus views.
  */
+export const FALLBACK_LISTING_IMAGE =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">' +
+    '<rect width="800" height="600" fill="#0C1220"/>' +
+    '<circle cx="400" cy="250" r="64" fill="#0052FF" fill-opacity="0.2" stroke="#3874FF" stroke-width="3"/>' +
+    '<path d="M368 266l24-28 20 22 14-16 26 30h-84z" fill="#CCFF00"/>' +
+    '<text x="400" y="365" font-family="Arial,sans-serif" font-size="24" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Student Shop Listing</text>' +
+    '<text x="400" y="398" font-family="Arial,sans-serif" font-size="16" fill="#94A3B8" text-anchor="middle">Verified Campus Item</text>' +
+    '</svg>'
+  );
+
+export function handleListingImageError(evt) {
+  const img = evt?.currentTarget;
+  if (!img || img.dataset.fallbackApplied === '1') return;
+  img.dataset.fallbackApplied = '1';
+  img.src = FALLBACK_LISTING_IMAGE;
+}
+
 export function formatTimeAgo(value) {
   if (!value) return 'Just now';
   // Keep pre-formatted seed labels such as "2 hours ago" or "Yesterday"
@@ -30,4 +49,9 @@ export function formatPrice(price, priceLabel) {
   if (priceLabel) return priceLabel;
   const num = Number(price) || 0;
   return num > 0 ? `₹ ${num.toLocaleString('en-IN')}` : 'Free / Contact';
+}
+
+export function formatCampusTag(campusId) {
+  if (!campusId || campusId === 'all-campuses') return 'All Colleges';
+  return campusId.split('-')[0].toUpperCase();
 }
