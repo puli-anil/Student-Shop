@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Icon } from './Icons.js';
 import { CAMPUSES } from '../seedData.js';
 
@@ -7,6 +7,8 @@ const e = React.createElement;
 export const Header = ({
   selectedCampus,
   onCampusChange,
+  selectedHostel = 'all',
+  onHostelChange,
   searchQuery,
   onSearchChange,
   onSearchSubmit,
@@ -15,128 +17,235 @@ export const Header = ({
   onOpenAuth,
   onLogout
 }) => {
-  const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
-  const activeCampusName = CAMPUSES.find(c => c.id === selectedCampus)?.name || 'All Colleges';
+  const [showCampusDropdown, setShowCampusDropdown] = useState(false);
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const campusRef = useRef(null);
+  const userRef = useRef(null);
 
-  return e('header', { className: 'sticky top-0 z-40 bg-[#090E1A]/95 backdrop-blur-md border-b border-[#1A2640] shadow-2xl' },
-    // Top Campus Status Strip
+  const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
+  const activeCampusObj = CAMPUSES.find(c => c.id === selectedCampus);
+  const activeCampusName = activeCampusObj ? activeCampusObj.name : 'All Colleges';
+  const campusHostels = activeCampusObj ? activeCampusObj.hostels : [...new Set(CAMPUSES.flatMap(c => c.hostels))];
+
+  useEffect(() => {
+    const closeOutside = ev => {
+      if (campusRef.current && !campusRef.current.contains(ev.target)) setShowCampusDropdown(false);
+      if (userRef.current && !userRef.current.contains(ev.target)) setShowUserMenu(false);
+    };
+    document.addEventListener('mousedown', closeOutside);
+    return () => document.removeEventListener('mousedown', closeOutside);
+  }, []);
+
+  return e('header', { className: 'bg-[#090E1A]/95 backdrop-blur-md text-white sticky top-0 z-40 border-b border-[#1A2640] shadow-2xl' },
+    // Top Velocity Status Bar
     e('div', { className: 'bg-[#060911] border-b border-[#1A2640] px-4 py-1.5 text-center text-xs text-blue-300 font-semibold flex items-center justify-center gap-2' },
       e('span', { className: 'w-2 h-2 rounded-full bg-[#CCFF00] animate-pulse glow-acid' }),
-      'Hyperlocal Campus Marketplace • Meet on Campus • Email-Verified Students'
+      '⚡ Hyperlocal Campus Marketplace • Meet on Campus • Verified Students Only'
     ),
 
-    e('div', { className: 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3 flex-wrap' },
-      // Brand + Campus Filter
-      e('div', { className: 'flex items-center gap-3' },
-        e('button', {
-          type: 'button',
+    e('div', { className: 'max-w-7xl mx-auto px-4 py-3 flex flex-col md:flex-row items-center gap-3' },
+      // Brand + Campus Selector Dropdown
+      e('div', { className: 'flex items-center justify-between w-full md:w-auto gap-3 shrink-0' },
+        e('div', {
           onClick: () => onNavigate('home'),
-          className: 'flex items-center gap-2.5 text-left group'
+          role: 'button',
+          tabIndex: 0,
+          onKeyDown: ev => { if (ev.key === 'Enter' || ev.key === ' ') onNavigate('home'); },
+          className: 'flex items-center gap-2.5 cursor-pointer group'
         },
           e('div', {
-            className: 'w-10 h-10 rounded-xl bg-gradient-to-br from-[#0052FF] to-[#0C1220] border border-[#3874FF] flex items-center justify-center text-[#CCFF00] font-display font-black text-lg shadow-lg shadow-[#0052FF]/25 group-hover:scale-105 transition-transform'
+            className: 'w-10 h-10 rounded-xl bg-gradient-to-br from-[#0052FF] to-[#0C1220] border border-[#3874FF] flex items-center justify-center text-[#CCFF00] font-display font-black text-xl shadow-lg shadow-[#0052FF]/20 group-hover:scale-105 transition-transform'
           }, 'SS'),
           e('div', null,
-            e('div', { className: 'font-display font-extrabold text-xl sm:text-2xl leading-none text-white group-hover:text-[#CCFF00] transition-colors tracking-tight' },
+            e('span', { className: 'font-display font-extrabold text-2xl tracking-tight text-white group-hover:text-[#CCFF00] transition-colors' },
               'Student ', e('span', { className: 'text-[#CCFF00]' }, 'Shop')
             ),
-            e('span', { className: 'block text-[10px] text-blue-400 font-sans tracking-wider uppercase font-bold mt-0.5 hidden sm:block' },
+            e('span', { className: 'block text-[10px] text-blue-400 font-sans tracking-wider uppercase font-bold' },
               `● ${activeCampusName} Hub`
             )
           )
         ),
 
-        e('div', { className: 'hidden sm:flex items-center bg-[#0C1220] hover:bg-[#111A2E] border border-[#1A2640] hover:border-[#0052FF] rounded-xl px-3 py-2 ml-2 transition-colors' },
-          e(Icon, { name: 'Building2', className: 'w-3.5 h-3.5 text-[#3874FF] mr-1.5 flex-shrink-0' }),
-          e('select', {
-            'aria-label': 'Filter by college',
-            value: selectedCampus,
-            onChange: ev => {
-              onCampusChange(ev.target.value);
-              onNavigate('home');
-            },
-            className: 'bg-transparent text-xs font-semibold text-white outline-none cursor-pointer pr-1'
+        // Campus Dropdown
+        e('div', { ref: campusRef, className: 'relative' },
+          e('button', {
+            type: 'button',
+            onClick: () => setShowCampusDropdown(v => !v),
+            className: 'flex items-center gap-1.5 bg-[#0C1220] hover:bg-[#111A2E] text-slate-200 px-3 py-2 rounded-xl border border-[#1A2640] hover:border-[#0052FF] text-xs font-semibold transition-all shadow-xs'
           },
-            e('option', { value: 'all', className: 'bg-[#0C1220]' }, 'All Colleges'),
-            CAMPUSES.map(c => e('option', { key: c.id, value: c.id, className: 'bg-[#0C1220]' }, c.name))
-          )
+            e(Icon, { name: 'Building2', className: 'w-3.5 h-3.5 text-[#3874FF]' }),
+            e('span', { className: 'max-w-[120px] truncate' }, activeCampusName),
+            e(Icon, { name: 'ChevronDown', className: 'w-3.5 h-3.5 text-slate-400' })
+          ),
+
+          showCampusDropdown ? e('div', {
+            className: 'absolute top-full right-0 md:left-0 mt-1.5 w-64 bg-[#0C1220] text-slate-200 rounded-xl shadow-2xl border border-[#1A2640] py-2 z-50 modal-enter'
+          },
+            e('div', { className: 'px-3 py-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider' }, 'Select Engineering College'),
+            e('button', {
+              type: 'button',
+              onClick: () => {
+                onCampusChange('all');
+                if (onHostelChange) onHostelChange('all');
+                setShowCampusDropdown(false);
+                onNavigate('home');
+              },
+              className: `w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-[#0052FF]/20 transition-colors ${
+                selectedCampus === 'all' ? 'font-bold text-white bg-[#0052FF]/30' : 'text-slate-300'
+              }`
+            },
+              e('div', null,
+                e('div', { className: 'font-semibold text-white' }, 'All Colleges'),
+                e('div', { className: 'text-[11px] text-slate-400' }, 'Show verified ads across all campuses')
+              ),
+              selectedCampus === 'all' ? e(Icon, { name: 'CheckCircle2', className: 'w-4 h-4 text-[#CCFF00]' }) : null
+            ),
+            CAMPUSES.map(c =>
+              e('button', {
+                key: c.id,
+                type: 'button',
+                onClick: () => {
+                  onCampusChange(c.id);
+                  if (onHostelChange) onHostelChange('all');
+                  setShowCampusDropdown(false);
+                  onNavigate('home');
+                },
+                className: `w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-[#0052FF]/20 transition-colors ${
+                  selectedCampus === c.id ? 'font-bold text-white bg-[#0052FF]/30' : 'text-slate-300'
+                }`
+              },
+                e('div', null,
+                  e('div', { className: 'font-semibold text-white' }, c.name),
+                  e('div', { className: 'text-[11px] text-slate-400' }, `${c.fullName} • ${c.city}`)
+                ),
+                selectedCampus === c.id ? e(Icon, { name: 'CheckCircle2', className: 'w-4 h-4 text-[#CCFF00]' }) : null
+              )
+            )
+          ) : null
         )
       ),
 
-      // Search Bar
+      // Search Bar with Campus Spot & Cobalt Search Button
       e('form', {
         onSubmit: ev => {
           ev.preventDefault();
           onSearchSubmit();
         },
-        className: 'order-3 sm:order-2 w-full sm:w-auto sm:flex-1 max-w-md flex items-center bg-[#0C1220] border border-[#1A2640] focus-within:border-[#0052FF] focus-within:glow-cobalt rounded-xl overflow-hidden transition-all'
+        className: 'flex-1 w-full flex items-center bg-[#0C1220] rounded-xl border border-[#1A2640] overflow-hidden focus-within:border-[#3874FF] focus-within:ring-2 focus-within:ring-[#0052FF]/30 shadow-md transition-all'
       },
-        e('div', { className: 'pl-3 text-slate-400' }, e(Icon, { name: 'Search', className: 'w-4 h-4' })),
-        e('input', {
-          type: 'text',
-          value: searchQuery,
-          onChange: ev => onSearchChange(ev.target.value),
-          placeholder: 'Search books, calculators, cycles...',
-          className: 'w-full bg-transparent px-3 py-2.5 text-sm text-white placeholder-slate-500 outline-none'
-        }),
-        searchQuery ? e('button', {
-          type: 'button',
-          onClick: () => onSearchChange(''),
-          className: 'px-2.5 text-slate-400 hover:text-white',
-          title: 'Clear search'
-        }, e(Icon, { name: 'X', className: 'w-4 h-4' })) : null
+        e('div', { className: 'hidden sm:flex items-center px-2.5 py-1.5 bg-[#060911] border-r border-[#1A2640]' },
+          e(Icon, { name: 'MapPin', className: 'w-3.5 h-3.5 text-[#3874FF] mr-1.5 shrink-0' }),
+          e('select', {
+            'aria-label': 'Filter by campus spot',
+            value: selectedHostel,
+            onChange: ev => {
+              if (onHostelChange) onHostelChange(ev.target.value);
+              onNavigate('home');
+            },
+            className: 'bg-transparent text-slate-300 text-xs font-medium focus:outline-none cursor-pointer pr-1 max-w-[130px]'
+          },
+            e('option', { value: 'all', className: 'bg-[#0C1220] text-white' }, 'All Campus Spots'),
+            campusHostels.map(h => e('option', { key: h, value: h, className: 'bg-[#0C1220] text-white' }, h))
+          )
+        ),
+
+        e('div', { className: 'flex-1 flex items-center px-3 py-2 text-white' },
+          e(Icon, { name: 'Search', className: 'w-4 h-4 text-slate-400 mr-2 shrink-0' }),
+          e('input', {
+            type: 'text',
+            value: searchQuery,
+            onChange: ev => onSearchChange(ev.target.value),
+            placeholder: 'Find books, calci, drafters, cycles, gadgets...',
+            className: 'w-full bg-transparent text-white placeholder:text-slate-500 text-xs sm:text-sm focus:outline-none'
+          }),
+          searchQuery ? e('button', {
+            type: 'button',
+            onClick: () => onSearchChange(''),
+            className: 'text-slate-400 hover:text-white ml-1',
+            title: 'Clear search'
+          }, e(Icon, { name: 'X', className: 'w-4 h-4' })) : null
+        ),
+
+        e('button', {
+          type: 'submit',
+          className: 'bg-[#0052FF] hover:bg-[#2563EB] text-white px-4 py-2.5 text-xs font-bold flex items-center gap-1 transition-all shrink-0 cursor-pointer'
+        }, 'Search')
       ),
 
-      // Actions
-      e('div', { className: 'order-2 sm:order-3 flex items-center gap-2' },
-        isSuperAdmin
-          ? e('button', {
+      // Right User & + SELL Actions
+      e('div', { className: 'flex items-center gap-2 shrink-0 self-end md:self-auto' },
+        isSuperAdmin ? e('button', {
+          type: 'button',
+          onClick: () => onNavigate('admin'),
+          className: 'flex items-center gap-1.5 bg-[#0052FF] hover:bg-[#2563EB] text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-lg shadow-[#0052FF]/30 transition-all hover:-translate-y-0.5 cursor-pointer'
+        },
+          e(Icon, { name: 'Shield', className: 'w-4 h-4' }),
+          e('span', null, 'Admin')
+        ) : null,
+
+        currentUser ? e('div', { ref: userRef, className: 'relative' },
+          e('button', {
+            type: 'button',
+            onClick: () => setShowUserMenu(v => !v),
+            className: 'flex items-center gap-2 bg-[#0C1220] hover:bg-[#111A2E] py-1.5 px-2.5 rounded-xl border border-[#1A2640] hover:border-[#0052FF] text-xs transition-colors cursor-pointer'
+          },
+            e('div', { className: 'w-6 h-6 rounded-full bg-[#0052FF] text-[#CCFF00] font-black flex items-center justify-center text-[11px] border border-[#CCFF00]/60' },
+              (currentUser.name || currentUser.email || 'U').charAt(0).toUpperCase()
+            ),
+            e('span', { className: 'font-semibold text-white max-w-[110px] truncate' }, currentUser.name || currentUser.email),
+            e(Icon, { name: 'ChevronDown', className: 'w-3.5 h-3.5 text-slate-400' })
+          ),
+
+          showUserMenu ? e('div', {
+            className: 'absolute right-0 top-full mt-1.5 w-56 bg-[#0C1220] text-slate-200 rounded-xl shadow-2xl border border-[#1A2640] py-2 z-50 modal-enter'
+          },
+            e('div', { className: 'px-3 py-2 border-b border-[#1A2640]' },
+              e('div', { className: 'font-bold text-white text-xs truncate' }, currentUser.name),
+              e('div', { className: 'text-[11px] text-slate-400 truncate' }, currentUser.email),
+              e('div', { className: 'text-[10px] text-[#CCFF00] font-semibold mt-0.5 truncate' },
+                currentUser.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : (currentUser.college_name || 'Verified Student')
+              )
+            ),
+            isSuperAdmin ? e('button', {
               type: 'button',
-              onClick: () => onNavigate('admin'),
-              className: 'flex items-center gap-1.5 bg-[#0052FF] hover:bg-[#2563EB] text-white text-xs sm:text-sm font-bold px-3.5 py-2 rounded-xl shadow-lg shadow-[#0052FF]/30 transition-all hover:-translate-y-0.5'
+              onClick: () => { setShowUserMenu(false); onNavigate('admin'); },
+              className: 'w-full text-left px-3 py-2 text-xs font-semibold text-blue-300 hover:bg-[#111A2E] flex items-center gap-2'
             },
               e(Icon, { name: 'Shield', className: 'w-4 h-4' }),
-              e('span', null, 'Admin')
+              'Admin Dashboard'
+            ) : null,
+            e('button', {
+              type: 'button',
+              onClick: () => { setShowUserMenu(false); onNavigate('my-ads'); },
+              className: 'w-full text-left px-3 py-2 text-xs font-medium text-slate-300 hover:bg-[#111A2E] hover:text-white flex items-center gap-2'
+            },
+              e(Icon, { name: 'Tag', className: 'w-4 h-4 text-[#3874FF]' }),
+              'My Posted Ads'
+            ),
+            e('button', {
+              type: 'button',
+              onClick: () => { setShowUserMenu(false); onLogout(); },
+              className: 'w-full text-left px-3 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-950/40 flex items-center gap-2 border-t border-[#1A2640]'
+            },
+              e(Icon, { name: 'LogOut', className: 'w-4 h-4' }),
+              'Sign Out'
             )
-          : null,
+          ) : null
+        ) : e('button', {
+          type: 'button',
+          onClick: () => onOpenAuth('login'),
+          className: 'px-3.5 py-2 rounded-xl bg-[#0C1220] hover:bg-[#111A2E] text-slate-200 text-xs font-semibold transition-colors border border-[#1A2640] hover:border-[#0052FF] cursor-pointer'
+        }, 'Log In'),
 
+        // Top + SELL Acid Lime CTA Button
         e('button', {
           type: 'button',
           onClick: () => onNavigate('post'),
-          className: 'flex items-center gap-1.5 bg-[#CCFF00] hover:bg-[#B5E600] text-[#060911] text-xs sm:text-sm font-black px-4 py-2 rounded-xl shadow-lg shadow-[#CCFF00]/20 hover:-translate-y-0.5 transition-all shimmer-btn'
+          className: 'bg-[#CCFF00] hover:bg-[#B5E600] text-[#060911] px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-lg shadow-[#CCFF00]/25 hover:shadow-[#CCFF00]/40 transition-all transform hover:-translate-y-0.5 active:scale-95 shimmer-btn cursor-pointer uppercase tracking-wider'
         },
-          e(Icon, { name: 'Plus', className: 'w-4 h-4' }),
-          e('span', null, 'Post Ad')
-        ),
-
-        currentUser
-          ? e(React.Fragment, null,
-              e('button', {
-                type: 'button',
-                onClick: () => onNavigate('my-ads'),
-                className: 'hidden md:flex items-center gap-1.5 bg-[#0C1220] hover:border-[#0052FF] border border-[#1A2640] text-slate-200 text-xs font-semibold px-3 py-2 rounded-xl transition-colors'
-              },
-                e(Icon, { name: 'User', className: 'w-4 h-4 text-[#CCFF00]' }),
-                e('span', { className: 'max-w-[90px] truncate' }, currentUser.name.split(' ')[0])
-              ),
-              e('button', {
-                type: 'button',
-                onClick: onLogout,
-                title: 'Logout',
-                className: 'flex items-center gap-1 bg-[#0C1220] hover:border-red-500/50 border border-[#1A2640] text-slate-300 hover:text-red-400 text-xs font-semibold px-3 py-2 rounded-xl transition-colors'
-              },
-                e(Icon, { name: 'LogOut', className: 'w-4 h-4' }),
-                e('span', { className: 'hidden lg:inline' }, 'Logout')
-              )
-            )
-          : e('button', {
-              type: 'button',
-              onClick: () => onOpenAuth('login'),
-              className: 'flex items-center gap-1.5 bg-[#0C1220] hover:bg-[#111A2E] hover:border-[#0052FF] border border-[#1A2640] text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-xl transition-all'
-            },
-              e(Icon, { name: 'User', className: 'w-4 h-4 text-[#CCFF00]' }),
-              e('span', null, 'Login')
-            )
+          e(Icon, { name: 'PlusCircle', className: 'w-4 h-4' }),
+          e('span', null, '+ SELL')
+        )
       )
     )
   );

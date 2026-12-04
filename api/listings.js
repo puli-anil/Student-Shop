@@ -85,6 +85,18 @@ module.exports = async function handler(req, res) {
       if (query.category && query.category !== 'all') {
         filters.push(`category=eq.${encodeURIComponent(query.category)}`);
       }
+      if (query.hostel && query.hostel !== 'all') {
+        filters.push(`hostel=ilike.*${encodeURIComponent(sanitizeSearchFilter(query.hostel))}*`);
+      }
+      if (query.condition && query.condition !== 'all') {
+        filters.push(`condition=ilike.*${encodeURIComponent(sanitizeSearchFilter(query.condition))}*`);
+      }
+      if (query.minPrice !== undefined && query.minPrice !== '' && !Number.isNaN(Number(query.minPrice))) {
+        filters.push(`price=gte.${Math.max(0, Number(query.minPrice))}`);
+      }
+      if (query.maxPrice !== undefined && query.maxPrice !== '' && !Number.isNaN(Number(query.maxPrice))) {
+        filters.push(`price=lte.${Math.max(0, Number(query.maxPrice))}`);
+      }
       const cleanSearch = sanitizeSearchFilter(query.search);
       if (cleanSearch) {
         orGroups.push(`or(title.ilike.*${encodeURIComponent(cleanSearch)}*,description.ilike.*${encodeURIComponent(cleanSearch)}*,hostel.ilike.*${encodeURIComponent(cleanSearch)}*)`);

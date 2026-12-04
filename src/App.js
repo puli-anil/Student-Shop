@@ -22,6 +22,7 @@ export const App = () => {
   const [route, setRoute] = useState('home'); // 'home' | 'detail' | 'post' | 'my-ads' | 'admin'
   const [returnRoute, setReturnRoute] = useState('home');
   const [selectedCampus, setSelectedCampus] = useState('all');
+  const [selectedHostel, setSelectedHostel] = useState('all');
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -161,6 +162,8 @@ export const App = () => {
     return e(HomePage, {
       selectedCampus,
       onCampusChange: setSelectedCampus,
+      selectedHostel,
+      onHostelChange: setSelectedHostel,
       activeCategory,
       onSelectCategory: setActiveCategory,
       searchQuery,
@@ -174,6 +177,8 @@ export const App = () => {
     e(Header, {
       selectedCampus,
       onCampusChange: setSelectedCampus,
+      selectedHostel,
+      onHostelChange: setSelectedHostel,
       searchQuery,
       onSearchChange: setSearchQuery,
       onSearchSubmit: () => navigate('home'),

@@ -9,6 +9,8 @@ const e = React.createElement;
 export const HomePage = ({
   selectedCampus,
   onCampusChange,
+  selectedHostel,
+  onHostelChange,
   activeCategory,
   onSelectCategory,
   searchQuery,
@@ -16,7 +18,12 @@ export const HomePage = ({
   onNavigate,
   onSelectListing
 }) => {
+  const [condition, setCondition] = useState('all');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
   const [sortBy, setSortBy] = useState('newest');
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
+
   const [page, setPage] = useState(1);
   const [listings, setListings] = useState([]);
   const [total, setTotal] = useState(0);
@@ -27,7 +34,7 @@ export const HomePage = ({
 
   useEffect(() => {
     setPage(1);
-  }, [selectedCampus, activeCategory, searchQuery, sortBy]);
+  }, [selectedCampus, selectedHostel, activeCategory, searchQuery, condition, minPrice, maxPrice, sortBy]);
 
   const loadListings = useCallback(async () => {
     setLoading(true);
@@ -37,8 +44,12 @@ export const HomePage = ({
         page,
         limit: 12,
         campus: selectedCampus,
+        hostel: selectedHostel,
         category: activeCategory,
         search: searchQuery,
+        condition,
+        minPrice: minPrice.trim(),
+        maxPrice: maxPrice.trim(),
         sort: sortBy
       });
       setListings(res.items || []);
@@ -50,15 +61,31 @@ export const HomePage = ({
     } finally {
       setLoading(false);
     }
-  }, [page, selectedCampus, activeCategory, searchQuery, sortBy]);
+  }, [page, selectedCampus, selectedHostel, activeCategory, searchQuery, condition, minPrice, maxPrice, sortBy]);
 
   useEffect(() => {
     loadListings();
   }, [loadListings]);
 
   const activeCampusObj = CAMPUSES.find(c => c.id === selectedCampus);
+  const campusHostels = activeCampusObj ? activeCampusObj.hostels : [...new Set(CAMPUSES.flatMap(c => c.hostels))];
   const activeCategoryObj = CATEGORIES.find(c => c.id === activeCategory);
-  const hasFilters = selectedCampus !== 'all' || activeCategory !== 'all' || Boolean(searchQuery);
+  const hasFilters = selectedCampus !== 'all' || selectedHostel !== 'all' || activeCategory !== 'all' || Boolean(searchQuery) || condition !== 'all' || Boolean(minPrice) || Boolean(maxPrice);
+
+  const clearAllFilters = () => {
+    onCampusChange('all');
+    onHostelChange('all');
+    onSelectCategory('all');
+    onSearchChange('');
+    setCondition('all');
+    setMinPrice('');
+    setMaxPrice('');
+    setSortBy('newest');
+  };
+
+  const scrollToFeed = () => {
+    feedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const quickHighlights = [
     {
@@ -85,7 +112,7 @@ export const HomePage = ({
     },
     {
       id: 'tutoring-services',
-      title: 'Student Services',
+      title: 'Peer Services',
       subtitle: 'Maths tutoring, CAD help & mini project guidance',
       icon: 'GraduationCap',
       gradient: 'from-[#0C2024] via-[#09161A] to-[#060911]',
@@ -107,13 +134,12 @@ export const HomePage = ({
     }
   ];
 
-  const scrollToFeed = () => {
-    feedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  const selectClass = 'w-full bg-[#060911] border border-[#1A2640] text-white rounded-xl px-3 py-2 text-xs focus:border-[#3874FF] focus:ring-2 focus:ring-[#0052FF]/30 focus:outline-none transition-all cursor-pointer';
+  const optionClass = 'bg-[#0C1220] text-white';
 
-  return e('div', { className: 'page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-10 pb-8' },
+  return e('div', { className: 'page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-10 pb-10' },
 
-    // STYLISH HERO BANNER: MIDNIGHT BLACK + ELECTRIC COBALT + ACID LIME
+    // HERO BANNER
     e('section', { className: 'relative rounded-3xl bg-gradient-to-b from-[#0C1428] via-[#080D1A] to-[#060911] border border-[#1A2640] overflow-hidden p-6 sm:p-11 shadow-2xl text-white' },
       e('div', { className: 'absolute -top-32 -right-32 w-96 h-96 bg-[#0052FF]/25 rounded-full blur-[100px] pointer-events-none animate-float' }),
       e('div', { className: 'absolute -bottom-24 -left-24 w-80 h-80 bg-[#CCFF00]/15 rounded-full blur-[90px] pointer-events-none animate-float-delayed' }),
@@ -131,7 +157,7 @@ export const HomePage = ({
         ),
 
         e('p', { className: 'text-slate-300 text-sm sm:text-base font-normal max-w-2xl leading-relaxed' },
-          'Verified hyperlocal student marketplace for Day Scholars, Hostellers & PGs. Trade calculators, textbooks, lab coats, bicycles, laptops, and hostel essentials directly.'
+          'Verified hyperlocal student marketplace for Day Scholars, Hostellers & PGs. Trade calculators, textbooks, lab coats, bicycles, laptops, and hostel essentials safely on campus.'
         ),
 
         e('div', { className: 'pt-2 flex flex-wrap items-center gap-3.5' },
@@ -140,7 +166,7 @@ export const HomePage = ({
             onClick: scrollToFeed,
             className: 'bg-[#CCFF00] hover:bg-[#B5E600] text-[#060911] px-7 py-3.5 rounded-2xl font-black text-xs sm:text-sm shadow-xl shadow-[#CCFF00]/25 hover:shadow-[#CCFF00]/40 flex items-center gap-2 transition-all transform hover:-translate-y-1 active:scale-95 uppercase tracking-wide shimmer-btn'
           },
-            e('span', null, 'Explore Campus Ads'),
+            e('span', null, 'Explore Campus Marketplace'),
             e(Icon, { name: 'ArrowRight', className: 'w-4 h-4' })
           ),
 
@@ -150,36 +176,23 @@ export const HomePage = ({
             className: 'bg-[#0C1220] hover:bg-[#111A2E] border border-[#0052FF] hover:border-[#3874FF] text-white px-6 py-3.5 rounded-2xl font-bold text-xs sm:text-sm transition-all flex items-center gap-2 shadow-md hover:-translate-y-0.5'
           },
             e(Icon, { name: 'PlusCircle', className: 'w-4 h-4 text-[#CCFF00]' }),
-            e('span', null, 'Post Free Ad')
+            e('span', null, 'Post Free Ad (Instant OTP)')
           )
         ),
 
-        // Mobile campus selector inside hero
-        e('div', { className: 'sm:hidden flex items-center bg-[#060911]/85 border border-[#1A2640] rounded-xl px-3 py-2.5' },
-          e(Icon, { name: 'MapPin', className: 'w-4 h-4 text-[#CCFF00] mr-2' }),
-          e('select', {
-            value: selectedCampus,
-            onChange: ev => onCampusChange(ev.target.value),
-            className: 'w-full bg-transparent text-sm text-white outline-none'
-          },
-            e('option', { value: 'all', className: 'bg-[#0C1220]' }, 'All Colleges'),
-            CAMPUSES.map(c => e('option', { key: c.id, value: c.id, className: 'bg-[#0C1220]' }, c.name))
-          )
-        ),
-
-        // Live Trust Strip
+        // Trust Strip
         e('div', { className: 'pt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-[#1A2640]/80' },
           e('div', { className: 'bg-[#060911]/70 border border-[#1A2640] rounded-xl p-3 hover:border-[#0052FF] transition-colors' },
-            e('div', { className: 'text-xl font-display font-black text-[#CCFF00]' }, `${total}`),
-            e('div', { className: 'text-[11px] text-slate-400 uppercase font-semibold' }, 'Live Listings')
+            e('div', { className: 'text-xl font-display font-black text-[#CCFF00]' }, `${total}+`),
+            e('div', { className: 'text-[11px] text-slate-400 uppercase font-semibold' }, 'Active Listings')
           ),
           e('div', { className: 'bg-[#060911]/70 border border-[#1A2640] rounded-xl p-3 hover:border-[#0052FF] transition-colors' },
             e('div', { className: 'text-xl font-display font-black text-blue-400' }, '100%'),
-            e('div', { className: 'text-[11px] text-slate-400 uppercase font-semibold' }, 'OTP Verified')
+            e('div', { className: 'text-[11px] text-slate-400 uppercase font-semibold' }, 'Verified Students')
           ),
           e('div', { className: 'bg-[#060911]/70 border border-[#1A2640] rounded-xl p-3 hover:border-[#0052FF] transition-colors' },
-            e('div', { className: 'text-xl font-display font-black text-white' }, 'On-Campus'),
-            e('div', { className: 'text-[11px] text-slate-400 uppercase font-semibold' }, 'Safe Meetup')
+            e('div', { className: 'text-xl font-display font-black text-white' }, '0 min'),
+            e('div', { className: 'text-[11px] text-slate-400 uppercase font-semibold' }, 'Campus Meetup')
           ),
           e('div', { className: 'bg-[#060911]/70 border border-[#1A2640] rounded-xl p-3 hover:border-[#0052FF] transition-colors' },
             e('div', { className: 'text-xl font-display font-black text-[#CCFF00]' }, '₹0 Fees'),
@@ -189,16 +202,17 @@ export const HomePage = ({
       )
     ),
 
-    // 4 QUICK CATEGORY HIGHLIGHTS (Filter directly into Live Ads Grid)
+    // 4 STUDENT LIFE HUB FILTER CARDS
     e('section', { className: 'space-y-4' },
       e('div', { className: 'flex items-center justify-between' },
         e('div', null,
           e('h2', { className: 'font-display font-black text-xl sm:text-2xl text-white flex items-center gap-2' },
             e('span', { className: 'w-2.5 h-2.5 rounded-full bg-[#0052FF] animate-ping' }),
-            'Quick Campus Filters'
+            'Student Life Portals'
           ),
-          e('p', { className: 'text-xs text-slate-400 mt-0.5' }, 'Tap a card to filter matching advertisements instantly')
-        )
+          e('p', { className: 'text-xs text-slate-400 mt-0.5' }, `Quick-filter campus categories across ${activeCampusObj ? activeCampusObj.name : 'all colleges'}`)
+        ),
+        e('span', { className: 'text-xs font-bold text-[#CCFF00] uppercase tracking-wider hidden sm:inline' }, '4 Active Portals')
       ),
 
       e('div', { className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4' },
@@ -222,7 +236,7 @@ export const HomePage = ({
               e('p', { className: 'text-xs text-slate-300 mt-1 line-clamp-2 leading-relaxed' }, card.subtitle)
             ),
             e('div', { className: 'text-[11px] font-bold text-[#CCFF00] flex items-center gap-1 group-hover:translate-x-1.5 transition-transform duration-200' },
-              e('span', null, 'Filter Ads'),
+              e('span', null, 'Explore Hub'),
               e('span', null, '→')
             )
           )
@@ -230,106 +244,289 @@ export const HomePage = ({
       )
     ),
 
-    // LIVE PAGINATED MARKETPLACE FEED
-    e('section', { ref: feedRef, className: 'scroll-mt-24' },
-      e('div', { className: 'flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5' },
-        e('div', { className: 'flex items-center gap-2.5 flex-wrap' },
-          e('h2', { className: 'font-display text-xl sm:text-2xl font-black text-white' },
-            activeCategoryObj ? activeCategoryObj.name : 'Latest Advertisements'
+    // EXPLORE CAMPUS CATEGORIES GRID
+    e('section', { className: 'bg-[#0C1220] border border-[#1A2640] p-6 rounded-3xl space-y-4 shadow-xl' },
+      e('div', { className: 'flex items-center justify-between' },
+        e('div', null,
+          e('h2', { className: 'font-display font-black text-xl text-white flex items-center gap-2' },
+            e('span', { className: 'w-2 h-2 rounded-full bg-[#CCFF00]' }),
+            'Explore Campus Categories'
           ),
-          e('span', { className: 'text-xs font-bold px-3 py-0.5 rounded-full bg-[#0052FF]/20 border border-[#0052FF]/50 text-blue-300' },
-            `${total} ${total === 1 ? 'ad' : 'ads'}`
-          ),
-          hasFilters ? e('button', {
+          e('p', { className: 'text-xs text-slate-400 mt-0.5' }, 'Curated classifieds for student essentials')
+        ),
+        e('span', { className: 'text-xs text-blue-400 font-semibold' }, `${CATEGORIES.length} Categories`)
+      ),
+
+      e('div', { className: 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3' },
+        CATEGORIES.map(cat =>
+          e('button', {
+            key: cat.id,
             type: 'button',
             onClick: () => {
-              onCampusChange('all');
-              onSelectCategory('all');
-              onSearchChange('');
+              onSelectCategory(cat.id);
+              scrollToFeed();
             },
-            className: 'text-xs font-bold text-[#CCFF00] hover:underline ml-1'
-          }, 'Reset filters ×') : null
+            className: `p-3.5 rounded-xl text-center flex flex-col items-center gap-2.5 group transition-all duration-200 hover:-translate-y-1 cursor-pointer shadow-xs border ${
+              activeCategory === cat.id
+                ? 'bg-[#0052FF]/20 border-[#CCFF00]'
+                : 'bg-[#060911] hover:bg-[#0052FF]/10 border-[#1A2640] hover:border-[#CCFF00]'
+            }`
+          },
+            e('div', {
+              className: 'w-10 h-10 rounded-xl bg-[#0052FF]/20 border border-[#0052FF]/40 text-[#CCFF00] flex items-center justify-center group-hover:bg-[#0052FF] group-hover:text-white transition-all shadow-inner group-hover:scale-110'
+            },
+              e(Icon, { name: cat.icon, className: 'w-5 h-5' })
+            ),
+            e('span', { className: 'text-xs font-semibold text-slate-300 group-hover:text-white transition-colors truncate max-w-full' }, cat.name)
+          )
+        )
+      )
+    ),
+
+    // BROWSE CAMPUS LISTINGS WITH PRICE RANGE, CONDITION & LOCATION SIDEBAR
+    e('section', { ref: feedRef, className: 'space-y-6 scroll-mt-24' },
+      // Browse Top Bar
+      e('div', { className: 'flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0C1220] border border-[#1A2640] p-5 rounded-2xl shadow-xl relative overflow-hidden' },
+        e('div', { className: 'absolute -top-12 -right-12 w-36 h-36 bg-[#0052FF]/15 rounded-full blur-2xl pointer-events-none' }),
+        e('div', { className: 'relative z-10' },
+          e('h2', { className: 'font-display font-black text-2xl text-white flex items-center gap-2' },
+            e('span', { className: 'w-2.5 h-2.5 rounded-full bg-[#CCFF00] animate-pulse' }),
+            searchQuery
+              ? `Search results for "${searchQuery}"`
+              : activeCategoryObj
+                ? activeCategoryObj.name
+                : 'Browse Campus Listings'
+          ),
+          e('p', { className: 'text-xs text-slate-400 mt-1' },
+            'Showing ', e('strong', { className: 'text-[#CCFF00]' }, total), ' active ads in ',
+            e('strong', { className: 'text-blue-400' }, activeCampusObj ? activeCampusObj.name : 'All Colleges')
+          )
         ),
 
-        e('div', { className: 'flex items-center gap-2' },
-          e('label', { className: 'text-xs text-slate-400 font-semibold' }, 'Sort:'),
-          e('select', {
-            value: sortBy,
-            onChange: ev => setSortBy(ev.target.value),
-            className: 'bg-[#0C1220] border border-[#1A2640] hover:border-[#0052FF] rounded-xl px-3.5 py-2 text-xs font-semibold text-white outline-none transition-colors'
+        e('div', { className: 'flex items-center gap-2 self-end sm:self-auto relative z-10' },
+          e('button', {
+            type: 'button',
+            onClick: () => setShowMobileFilters(v => !v),
+            className: 'md:hidden flex items-center gap-1.5 bg-[#060911] border border-[#1A2640] hover:border-[#0052FF] text-white px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer'
           },
-            e('option', { value: 'newest' }, 'Newest First'),
-            e('option', { value: 'price-low' }, 'Price: Low to High'),
-            e('option', { value: 'price-high' }, 'Price: High to Low')
+            e(Icon, { name: 'SlidersHorizontal', className: 'w-4 h-4 text-[#CCFF00]' }),
+            e('span', null, 'Filters')
+          ),
+
+          e('div', { className: 'flex items-center gap-1.5 bg-[#060911] border border-[#1A2640] px-3 py-2 rounded-xl text-xs' },
+            e('span', { className: 'text-slate-400 font-medium' }, 'Sort:'),
+            e('select', {
+              value: sortBy,
+              onChange: ev => setSortBy(ev.target.value),
+              className: 'bg-transparent font-bold text-[#CCFF00] focus:outline-none cursor-pointer'
+            },
+              e('option', { value: 'newest', className: optionClass }, 'Featured & Newest'),
+              e('option', { value: 'price-low', className: optionClass }, 'Price: Low to High'),
+              e('option', { value: 'price-high', className: optionClass }, 'Price: High to Low')
+            )
           )
         )
       ),
 
-      error ? e('div', { className: 'bg-red-500/10 border border-red-500/30 rounded-2xl p-6 text-center mb-6' },
-        e('p', { className: 'text-sm text-red-300 mb-3' }, error),
-        e('button', {
-          type: 'button',
-          onClick: loadListings,
-          className: 'px-4 py-2 rounded-xl bg-[#0052FF] text-white text-xs font-bold'
-        }, 'Retry')
-      ) : null,
-
-      loading ? e('div', { className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5' },
-        [1, 2, 3, 4].map(n =>
-          e('div', { key: n, className: 'bg-[#0C1220] border border-[#1A2640] rounded-2xl h-72 animate-pulse' })
-        )
-      ) : listings.length === 0 ? e('div', { className: 'bg-[#0C1220] border border-[#1A2640] rounded-2xl p-10 text-center' },
-        e('div', { className: 'w-12 h-12 rounded-xl bg-[#0052FF]/15 text-blue-400 flex items-center justify-center mx-auto mb-3' },
-          e(Icon, { name: 'Tag', className: 'w-6 h-6' })
-        ),
-        e('h3', { className: 'text-lg font-bold text-white mb-1' }, 'No advertisements found'),
-        e('p', { className: 'text-sm text-slate-400 mb-5 max-w-md mx-auto' },
-          hasFilters
-            ? 'No products matched your current college, category, or search filters.'
-            : 'No items are currently listed. Be the first student to post an advertisement!'
-        ),
-        e('button', {
-          type: 'button',
-          onClick: () => onNavigate('post'),
-          className: 'inline-flex items-center gap-2 bg-[#CCFF00] text-[#060911] font-extrabold text-sm px-5 py-2.5 rounded-xl shimmer-btn'
+      // 4-Col Split: Filter Sidebar + Listings Grid
+      e('div', { className: 'grid grid-cols-1 md:grid-cols-4 gap-6' },
+        // Sidebar Filters (Category, College, Campus Spot, Condition, Price Range)
+        e('aside', {
+          className: `md:block space-y-5 ${showMobileFilters ? 'block' : 'hidden'} bg-[#0C1220] border border-[#1A2640] p-5 rounded-2xl shadow-xl h-fit`
         },
-          e(Icon, { name: 'Plus', className: 'w-4 h-4' }),
-          'Post Advertisement'
-        )
-      ) : e(React.Fragment, null,
-        e('div', { className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5' },
-          listings.map(item =>
-            e(ListingCard, {
-              key: item.id,
-              listing: item,
-              onClick: () => onSelectListing(item)
-            })
+          e('div', { className: 'flex items-center justify-between pb-3 border-b border-[#1A2640]' },
+            e('div', { className: 'flex items-center gap-2 font-display font-bold text-base text-white' },
+              e(Icon, { name: 'Filter', className: 'w-4 h-4 text-[#3874FF]' }),
+              e('span', null, 'Filter Listings')
+            ),
+            hasFilters ? e('button', {
+              type: 'button',
+              onClick: clearAllFilters,
+              className: 'text-[11px] text-[#CCFF00] hover:underline font-bold cursor-pointer'
+            }, 'Reset All') : null
+          ),
+
+          e('div', { className: 'space-y-2' },
+            e('label', { className: 'block text-xs font-bold text-slate-300 uppercase tracking-wider' }, 'Category'),
+            e('select', {
+              value: activeCategory,
+              onChange: ev => onSelectCategory(ev.target.value),
+              className: selectClass
+            },
+              e('option', { value: 'all', className: optionClass }, 'All Categories'),
+              CATEGORIES.map(cat => e('option', { key: cat.id, value: cat.id, className: optionClass }, cat.name))
+            )
+          ),
+
+          e('div', { className: 'space-y-2' },
+            e('label', { className: 'block text-xs font-bold text-slate-300 uppercase tracking-wider' }, 'College'),
+            e('select', {
+              value: selectedCampus,
+              onChange: ev => {
+                onCampusChange(ev.target.value);
+                onHostelChange('all');
+              },
+              className: selectClass
+            },
+              e('option', { value: 'all', className: optionClass }, 'All Colleges'),
+              CAMPUSES.map(c => e('option', { key: c.id, value: c.id, className: optionClass }, c.name))
+            )
+          ),
+
+          e('div', { className: 'space-y-2' },
+            e('label', { className: 'block text-xs font-bold text-slate-300 uppercase tracking-wider' }, 'Campus Spot / Location'),
+            e('select', {
+              value: selectedHostel,
+              onChange: ev => onHostelChange(ev.target.value),
+              className: selectClass
+            },
+              e('option', { value: 'all', className: optionClass }, 'All Campus Spots'),
+              campusHostels.map(h => e('option', { key: h, value: h, className: optionClass }, h))
+            )
+          ),
+
+          e('div', { className: 'space-y-2' },
+            e('label', { className: 'block text-xs font-bold text-slate-300 uppercase tracking-wider' }, 'Condition'),
+            e('select', {
+              value: condition,
+              onChange: ev => setCondition(ev.target.value),
+              className: selectClass
+            },
+              e('option', { value: 'all', className: optionClass }, 'Any Condition'),
+              e('option', { value: 'Brand new', className: optionClass }, 'Brand New'),
+              e('option', { value: 'Like new', className: optionClass }, 'Like New'),
+              e('option', { value: 'Good', className: optionClass }, 'Good Condition'),
+              e('option', { value: 'Fair', className: optionClass }, 'Fair / Usable')
+            )
+          ),
+
+          // PRICE RANGE CONTROLS
+          e('div', { className: 'space-y-2.5' },
+            e('label', { className: 'block text-xs font-bold text-slate-300 uppercase tracking-wider' }, 'Price Range (₹)'),
+            e('div', { className: 'flex items-center gap-2' },
+              e('input', {
+                type: 'number',
+                min: 0,
+                placeholder: 'Min ₹',
+                value: minPrice,
+                onChange: ev => setMinPrice(ev.target.value),
+                className: 'w-full bg-[#060911] border border-[#1A2640] text-white placeholder:text-slate-500 rounded-xl px-2.5 py-2 text-xs focus:border-[#3874FF] focus:outline-none'
+              }),
+              e('span', { className: 'text-slate-500 text-xs' }, '-'),
+              e('input', {
+                type: 'number',
+                min: 0,
+                placeholder: 'Max ₹',
+                value: maxPrice,
+                onChange: ev => setMaxPrice(ev.target.value),
+                className: 'w-full bg-[#060911] border border-[#1A2640] text-white placeholder:text-slate-500 rounded-xl px-2.5 py-2 text-xs focus:border-[#3874FF] focus:outline-none'
+              })
+            ),
+            // Quick Budget Chips
+            e('div', { className: 'grid grid-cols-2 gap-1.5 pt-1' },
+              [
+                { label: 'Under ₹500', min: '', max: '500' },
+                { label: '₹500 – ₹2k', min: '500', max: '2000' },
+                { label: '₹2k – ₹10k', min: '2000', max: '10000' },
+                { label: '₹10k+', min: '10000', max: '' }
+              ].map(preset => {
+                const isActive = minPrice === preset.min && maxPrice === preset.max;
+                return e('button', {
+                  key: preset.label,
+                  type: 'button',
+                  onClick: () => {
+                    if (isActive) {
+                      setMinPrice('');
+                      setMaxPrice('');
+                    } else {
+                      setMinPrice(preset.min);
+                      setMaxPrice(preset.max);
+                    }
+                  },
+                  className: `px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
+                    isActive
+                      ? 'bg-[#CCFF00] text-[#060911] border-[#CCFF00] font-extrabold'
+                      : 'bg-[#060911] text-slate-300 border-[#1A2640] hover:border-[#0052FF]'
+                  }`
+                }, preset.label);
+              })
+            )
           )
         ),
 
-        totalPages > 1 ? e('div', { className: 'mt-8 flex items-center justify-center gap-3' },
-          e('button', {
-            type: 'button',
-            disabled: page <= 1,
-            onClick: () => setPage(p => Math.max(1, p - 1)),
-            className: 'inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-[#0C1220] border border-[#1A2640] disabled:opacity-40 text-xs font-bold text-white hover:border-[#0052FF]'
-          },
-            e(Icon, { name: 'ChevronLeft', className: 'w-4 h-4' }),
-            'Previous'
-          ),
-          e('span', { className: 'text-xs font-bold text-slate-300' },
-            `Page ${page} of ${totalPages}`
-          ),
-          e('button', {
-            type: 'button',
-            disabled: page >= totalPages,
-            onClick: () => setPage(p => Math.min(totalPages, p + 1)),
-            className: 'inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-[#0C1220] border border-[#1A2640] disabled:opacity-40 text-xs font-bold text-white hover:border-[#0052FF]'
-          },
-            'Next',
-            e(Icon, { name: 'ChevronRight', className: 'w-4 h-4' })
+        // Paginated Listings Area (3 cols)
+        e('div', { className: 'md:col-span-3 space-y-5' },
+          error ? e('div', { className: 'bg-red-500/10 border border-red-500/30 rounded-2xl p-6 text-center' },
+            e('p', { className: 'text-sm text-red-300 mb-3' }, error),
+            e('button', {
+              type: 'button',
+              onClick: loadListings,
+              className: 'px-4 py-2 rounded-xl bg-[#0052FF] text-white text-xs font-bold'
+            }, 'Retry')
+          ) : null,
+
+          loading ? e('div', { className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4' },
+            [1, 2, 3, 4, 5, 6].map(n =>
+              e('div', { key: n, className: 'bg-[#0C1220] border border-[#1A2640] rounded-2xl h-72 animate-pulse' })
+            )
+          ) : listings.length === 0 ? e('div', { className: 'bg-[#0C1220] border border-[#1A2640] rounded-3xl p-12 text-center space-y-4 shadow-xl' },
+            e('div', { className: 'w-16 h-16 rounded-2xl bg-[#060911] border border-[#1A2640] text-[#3874FF] flex items-center justify-center mx-auto animate-float' },
+              e(Icon, { name: 'Search', className: 'w-8 h-8' })
+            ),
+            e('h3', { className: 'font-display font-bold text-xl text-white' }, 'No matching campus ads'),
+            e('p', { className: 'text-xs text-slate-400 max-w-sm mx-auto' },
+              hasFilters
+                ? 'We could not find listings matching your selected filters or price range.'
+                : 'No items are currently listed. Be the first student to post an advertisement!'
+            ),
+            hasFilters ? e('button', {
+              type: 'button',
+              onClick: clearAllFilters,
+              className: 'bg-[#0052FF] hover:bg-[#2563EB] text-white px-6 py-2.5 rounded-xl text-xs font-bold shadow-lg shadow-[#0052FF]/30 transition-all shimmer-btn cursor-pointer'
+            }, 'Clear All Filters') : e('button', {
+              type: 'button',
+              onClick: () => onNavigate('post'),
+              className: 'inline-flex items-center gap-2 bg-[#CCFF00] text-[#060911] font-extrabold text-sm px-5 py-2.5 rounded-xl shimmer-btn'
+            },
+              e(Icon, { name: 'PlusCircle', className: 'w-4 h-4' }),
+              '+ SELL Item'
+            )
+          ) : e(React.Fragment, null,
+            e('div', { className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4' },
+              listings.map(item =>
+                e(ListingCard, {
+                  key: item.id,
+                  listing: item,
+                  onClick: () => onSelectListing(item)
+                })
+              )
+            ),
+
+            totalPages > 1 ? e('div', { className: 'mt-6 flex items-center justify-center gap-3' },
+              e('button', {
+                type: 'button',
+                disabled: page <= 1,
+                onClick: () => setPage(p => Math.max(1, p - 1)),
+                className: 'inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-[#0C1220] border border-[#1A2640] disabled:opacity-40 text-xs font-bold text-white hover:border-[#0052FF]'
+              },
+                e(Icon, { name: 'ChevronLeft', className: 'w-4 h-4' }),
+                'Previous'
+              ),
+              e('span', { className: 'text-xs font-bold text-slate-300' },
+                `Page ${page} of ${totalPages}`
+              ),
+              e('button', {
+                type: 'button',
+                disabled: page >= totalPages,
+                onClick: () => setPage(p => Math.min(totalPages, p + 1)),
+                className: 'inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-[#0C1220] border border-[#1A2640] disabled:opacity-40 text-xs font-bold text-white hover:border-[#0052FF]'
+              },
+                'Next',
+                e(Icon, { name: 'ChevronRight', className: 'w-4 h-4' })
+              )
+            ) : null
           )
-        ) : null
+        )
       )
     )
   );
