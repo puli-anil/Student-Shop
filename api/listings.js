@@ -176,21 +176,42 @@ module.exports = async function handler(req, res) {
           return sendJson(res, 404, { success: false, error: 'Seller contact unavailable.' });
         }
 
-        await sendSmtpHtmlEmail({
-          to: seller.email,
-          replyTo: user.email,
-          subject: `Student Shop Inquiry for "${ad.title}"`,
-          html: [
-            '<div style="font-family: Arial, sans-serif; padding: 20px; background: #060911; color: #F1F5F9; border-radius: 12px; border: 1px solid #1A2640;">',
-            `  <h3 style="color: #CCFF00; margin-top: 0;">New Buyer Inquiry: ${ad.title}</h3>`,
-            `  <p><strong>From:</strong> ${user.name} (${user.college_name || 'Student'})</p>`,
-            `  <p><strong>Reply-To Email:</strong> ${user.email}</p>`,
-            `  <div style="background: #0C1220; border: 1px solid #0052FF; padding: 12px; border-radius: 8px; margin-top: 10px;">${message.replace(/</g, '&lt;')}</div>`,
-            '</div>'
-          ].join('')
-        });
+        const msgRow = {
+          id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+          listing_id: listingId,
+          buyer_id: user.id,
+          seller_id: ad.user_id,
+          sender_id: user.id,
+          body: message,
+          is_read: false,
+          created_at: new Date().toISOString()
+        };
+        await dbInsert('messages', [msgRow]);
+        try {
+          const cutoffIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+          await dbDelete('messages', `created_at=lt.${encodeURIComponent(cutoffIso)}`);
+        } catch {
+          // Ignore best-effort retention cleanup errors
+        }
 
-        return sendJson(res, 200, { success: true, message: 'Inquiry sent to seller via Student Shop!' });
+        try {
+          await sendSmtpHtmlEmail({
+            to: seller.email,
+            replyTo: user.email,
+            subject: `Student Shop Inquiry for "${ad.title}"`,
+            html: [
+              '<div style="font-family: Arial, sans-serif; padding: 20px; background: #060911; color: #F1F5F9; border-radius: 12px; border: 1px solid #1A2640;">',
+              `  <h3 style="color: #CCFF00; margin-top: 0;">New Buyer Inquiry: ${ad.title.replace(/</g, '&lt;')}</h3>`,
+              `  <p><strong>From:</strong> ${user.name.replace(/</g, '&lt;')} (${(user.college_name || 'Student').replace(/</g, '&lt;')})</p>`,
+              `  <div style="background: #0C1220; border: 1px solid #0052FF; padding: 12px; border-radius: 8px; margin-top: 10px;">${message.replace(/</g, '&lt;')}</div>`,
+              '</div>'
+            ].join('')
+          });
+        } catch (emailErr) {
+          console.warn('Listing inquiry email notice:', emailErr.message);
+        }
+
+        return sendJson(res, 200, { success: true, message: 'Message saved & seller notified via email!', item: msgRow });
       }
 
       // Create new advertisement

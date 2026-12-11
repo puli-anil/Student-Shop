@@ -20,6 +20,7 @@ const e = React.createElement;
 
 export const MyAdsPage = ({
   currentUser,
+  inboxItems = [],
   onUserUpdated,
   onSelectListing,
   onEditListing,
@@ -225,8 +226,10 @@ export const MyAdsPage = ({
             'You have not posted any advertisements yet.'
           )
         : e('div', { className: 'space-y-3' },
-            myAds.map(ad =>
-              e('div', {
+            myAds.map(ad => {
+              const adThreads = (inboxItems || []).filter(t => t.listingId === ad.id);
+              const adUnread = adThreads.reduce((acc, t) => acc + (t.unreadCount || 0), 0);
+              return e('div', {
                 key: ad.id,
                 className: 'bg-[#0C1220] border border-[#1A2640] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4'
               },
@@ -245,6 +248,9 @@ export const MyAdsPage = ({
                       e('span', {
                         className: `px-2 py-0.5 rounded text-[10px] font-bold uppercase ${getStatusBadgeClass(ad.status)}`
                       }, ad.status),
+                      adUnread > 0 ? e('span', {
+                        className: 'px-2 py-0.5 rounded bg-[#CCFF00] text-[#060911] text-[10px] font-black'
+                      }, `${adUnread} NEW CHAT`) : null,
                       e('span', { className: 'text-xs text-slate-500' }, formatTimeAgo(ad.created_at))
                     ),
                     e('div', { className: 'font-bold text-white text-sm truncate' }, ad.title),
@@ -253,6 +259,16 @@ export const MyAdsPage = ({
                 ),
 
                 e('div', { className: 'flex items-center gap-2 flex-wrap' },
+                  e('button', {
+                    type: 'button',
+                    onClick: () => onSelectListing(ad),
+                    className: `px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 ${
+                      adUnread > 0 ? 'bg-[#CCFF00] text-[#060911]' : 'bg-[#060911] border border-[#1A2640] text-blue-300'
+                    }`
+                  },
+                    e(Icon, { name: 'MessageCircle', className: 'w-3.5 h-3.5' }),
+                    adUnread > 0 ? `Reply (${adUnread})` : 'Chats'
+                  ),
                   e('button', {
                     type: 'button',
                     onClick: () => onEditListing(ad),
@@ -269,8 +285,8 @@ export const MyAdsPage = ({
                     className: 'px-3 py-1.5 rounded-lg bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-bold'
                   }, 'Delete')
                 )
-              )
-            ),
+              );
+            }),
 
             totalPages > 1 ? e('div', { className: 'flex items-center justify-center gap-3 pt-4' },
               e('button', {

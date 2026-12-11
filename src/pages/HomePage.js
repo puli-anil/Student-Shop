@@ -3,10 +3,14 @@ import { Icon } from '../components/Icons.js';
 import { ListingCard } from '../components/ListingCard.js';
 import { CAMPUSES, CATEGORIES } from '../seedData.js';
 import { fetchListings } from '../store.js';
+import { formatTimeAgo, FALLBACK_LISTING_IMAGE, handleListingImageError } from '../utils/formatters.js';
 
 const e = React.createElement;
 
 export const HomePage = ({
+  currentUser,
+  inboxData = { unreadCount: 0, items: [] },
+  onOpenThread,
   selectedCampus,
   onCampusChange,
   selectedHostel,
@@ -18,6 +22,7 @@ export const HomePage = ({
   onNavigate,
   onSelectListing
 }) => {
+  const [showAllInbox, setShowAllInbox] = useState(false);
   const [condition, setCondition] = useState('all');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -137,7 +142,92 @@ export const HomePage = ({
   const selectClass = 'w-full bg-[#060911] border border-[#1A2640] text-white rounded-xl px-3 py-2 text-xs focus:border-[#3874FF] focus:ring-2 focus:ring-[#0052FF]/30 focus:outline-none transition-all cursor-pointer';
   const optionClass = 'bg-[#0C1220] text-white';
 
+  const inboxItems = inboxData?.items || [];
+  const unreadTotal = inboxData?.unreadCount || 0;
+  const visibleThreads = unreadTotal > 0 && !showAllInbox
+    ? inboxItems.filter(t => t.unreadCount > 0).slice(0, 4)
+    : inboxItems.slice(0, 4);
+
   return e('div', { className: 'page-enter max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-10 pb-10' },
+
+    // LIVE SELLER / BUYER HOME NOTIFICATION PANEL (Visible when logged in with inquiries/replies)
+    currentUser && inboxItems.length > 0 ? e('section', {
+      className: `rounded-2xl border p-4 sm:p-5 shadow-xl transition-all ${
+        unreadTotal > 0
+          ? 'bg-gradient-to-r from-[#0C1428] via-[#0C1220] to-[#121A0A] border-[#CCFF00]/60 glow-cobalt'
+          : 'bg-[#0C1220] border-[#1A2640]'
+      }`
+    },
+      e('div', { className: 'flex items-center justify-between gap-3 flex-wrap' },
+        e('div', { className: 'flex items-center gap-2.5' },
+          e('div', {
+            className: `w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+              unreadTotal > 0 ? 'bg-[#CCFF00] text-[#060911]' : 'bg-[#0052FF]/20 text-blue-300 border border-[#0052FF]/40'
+            }`
+          }, e(Icon, { name: 'MessageCircle', className: 'w-5 h-5' })),
+          e('div', null,
+            e('h2', { className: 'font-display font-bold text-sm sm:text-base text-white flex items-center gap-2' },
+              unreadTotal > 0 ? 'New Buyer & Seller Messages' : 'Your Active Private Ad Chats',
+              unreadTotal > 0 ? e('span', {
+                className: 'px-2 py-0.5 rounded-full bg-[#CCFF00] text-[#060911] text-[10px] font-black uppercase'
+              }, `${unreadTotal} NEW`) : null
+            ),
+            e('p', { className: 'text-xs text-slate-400' },
+              unreadTotal > 0
+                ? 'Click Reply to answer privately on the posted ad. Chats auto-delete after 24 hours.'
+                : `${inboxItems.length} active private ${inboxItems.length === 1 ? 'conversation' : 'conversations'} (auto-deletes after 24h).`
+            )
+          )
+        ),
+
+        e('button', {
+          type: 'button',
+          onClick: () => setShowAllInbox(v => !v),
+          className: 'text-xs font-bold text-[#CCFF00] hover:underline px-2 py-1'
+        }, unreadTotal > 0 ? (showAllInbox ? 'Unread Only' : 'Show All Recent') : (showAllInbox ? 'Hide Chats' : 'View Messages'))
+      ),
+
+      (unreadTotal > 0 || showAllInbox) ? e('div', { className: 'grid grid-cols-1 md:grid-cols-2 gap-3 mt-4' },
+        visibleThreads.map(thread =>
+          e('div', {
+            key: `${thread.listingId}_${thread.buyerId}`,
+            onClick: () => onOpenThread && onOpenThread(thread),
+            role: 'button',
+            tabIndex: 0,
+            onKeyDown: ev => { if (ev.key === 'Enter' || ev.key === ' ') onOpenThread && onOpenThread(thread); },
+            className: `flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition-all hover:border-[#0052FF] ${
+              thread.unreadCount > 0 ? 'bg-[#060911] border-[#CCFF00]/45' : 'bg-[#060911]/80 border-[#1A2640]'
+            }`
+          },
+            e('div', { className: 'flex items-center gap-3 min-w-0 flex-1' },
+              e('img', {
+                src: thread.listingImage || FALLBACK_LISTING_IMAGE,
+                alt: thread.listingTitle,
+                onError: handleListingImageError,
+                className: 'w-12 h-12 rounded-lg object-cover border border-[#1A2640] shrink-0'
+              }),
+              e('div', { className: 'min-w-0 flex-1' },
+                e('div', { className: 'flex items-center gap-2' },
+                  e('span', { className: 'text-xs font-bold text-white truncate' },
+                    `${thread.isSeller ? 'Buyer' : 'Seller'}: ${thread.otherName}`
+                  ),
+                  thread.unreadCount > 0 ? e('span', {
+                    className: 'px-1.5 py-0.5 rounded bg-[#CCFF00] text-[#060911] text-[9px] font-black shrink-0'
+                  }, `${thread.unreadCount} NEW`) : null,
+                  e('span', { className: 'text-[10px] text-slate-500 ml-auto shrink-0' }, formatTimeAgo(thread.lastAt))
+                ),
+                e('div', { className: 'text-[11px] font-semibold text-blue-300 truncate' }, thread.listingTitle),
+                e('div', { className: 'text-xs text-slate-300 truncate mt-0.5' }, `"${thread.lastMessage}"`)
+              )
+            ),
+
+            e('span', {
+              className: 'px-3 py-1.5 rounded-lg bg-[#0052FF] text-white text-[11px] font-bold shrink-0'
+            }, 'Reply →')
+          )
+        )
+      ) : null
+    ) : null,
 
     // HERO BANNER
     e('section', { className: 'relative rounded-3xl bg-gradient-to-b from-[#0C1428] via-[#080D1A] to-[#060911] border border-[#1A2640] overflow-hidden p-6 sm:p-11 shadow-2xl text-white' },

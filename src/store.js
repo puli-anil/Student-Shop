@@ -178,6 +178,26 @@ export async function inquireListing({ listingId, message }) {
   });
 }
 
+// --- PRIVATE PER-AD CHAT & INBOX ---
+export async function fetchInbox(params = {}) {
+  return apiRequest(`/api/messages${buildQuery({ view: 'inbox', ...params })}`, { method: 'GET' });
+}
+
+export async function fetchUnreadCount() {
+  return apiRequest('/api/messages?view=unread-count', { method: 'GET' });
+}
+
+export async function fetchAdChat({ listingId, buyerId }) {
+  return apiRequest(`/api/messages${buildQuery({ listingId, buyerId })}`, { method: 'GET' });
+}
+
+export async function sendPrivateMessage({ listingId, buyerId, body }) {
+  return apiRequest('/api/messages', {
+    method: 'POST',
+    body: JSON.stringify({ listingId, buyerId, body })
+  });
+}
+
 export async function updateListing(payload) {
   const data = await apiRequest('/api/listings', {
     method: 'PATCH',

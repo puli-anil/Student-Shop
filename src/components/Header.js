@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Icon } from './Icons.js';
 import { CAMPUSES } from '../seedData.js';
+import { formatTimeAgo } from '../utils/formatters.js';
 
 const e = React.createElement;
 
@@ -14,22 +15,29 @@ export const Header = ({
   onSearchSubmit,
   onNavigate,
   currentUser,
+  inboxData = { unreadCount: 0, items: [] },
+  onOpenThread,
   onOpenAuth,
   onLogout
 }) => {
   const [showCampusDropdown, setShowCampusDropdown] = useState(false);
+  const [showInboxDropdown, setShowInboxDropdown] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const campusRef = useRef(null);
+  const inboxRef = useRef(null);
   const userRef = useRef(null);
 
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
   const activeCampusObj = CAMPUSES.find(c => c.id === selectedCampus);
   const activeCampusName = activeCampusObj ? activeCampusObj.name : 'All Colleges';
   const campusHostels = activeCampusObj ? activeCampusObj.hostels : [...new Set(CAMPUSES.flatMap(c => c.hostels))];
+  const unreadCount = inboxData?.unreadCount || 0;
+  const inboxItems = inboxData?.items || [];
 
   useEffect(() => {
     const closeOutside = ev => {
       if (campusRef.current && !campusRef.current.contains(ev.target)) setShowCampusDropdown(false);
+      if (inboxRef.current && !inboxRef.current.contains(ev.target)) setShowInboxDropdown(false);
       if (userRef.current && !userRef.current.contains(ev.target)) setShowUserMenu(false);
     };
     document.addEventListener('mousedown', closeOutside);
@@ -172,7 +180,7 @@ export const Header = ({
         }, 'Search')
       ),
 
-      // Right User & + SELL Actions
+      // Right User, Notifications & + SELL Actions
       e('div', { className: 'flex items-center gap-2 shrink-0 self-end md:self-auto' },
         isSuperAdmin ? e('button', {
           type: 'button',
@@ -181,6 +189,67 @@ export const Header = ({
         },
           e(Icon, { name: 'Shield', className: 'w-4 h-4' }),
           e('span', null, 'Admin')
+        ) : null,
+
+        // Private Messages / Notifications Inbox Dropdown (when signed in)
+        currentUser ? e('div', { ref: inboxRef, className: 'relative' },
+          e('button', {
+            type: 'button',
+            onClick: () => setShowInboxDropdown(v => !v),
+            title: 'Private buyer/seller messages',
+            className: `relative flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+              unreadCount > 0
+                ? 'bg-[#0052FF]/25 border-[#CCFF00] text-[#CCFF00] glow-acid'
+                : 'bg-[#0C1220] hover:bg-[#111A2E] border-[#1A2640] hover:border-[#0052FF] text-slate-200'
+            }`
+          },
+            e(Icon, { name: 'MessageCircle', className: 'w-4 h-4' }),
+            e('span', { className: 'hidden lg:inline' }, 'Chats'),
+            unreadCount > 0 ? e('span', {
+              className: 'px-1.5 py-0.2 rounded-full bg-[#CCFF00] text-[#060911] text-[10px] font-black leading-tight'
+            }, unreadCount) : null
+          ),
+
+          showInboxDropdown ? e('div', {
+            className: 'absolute right-0 top-full mt-1.5 w-80 bg-[#0C1220] text-slate-200 rounded-2xl shadow-2xl border border-[#1A2640] py-2 z-50 modal-enter max-h-96 overflow-y-auto'
+          },
+            e('div', { className: 'px-4 py-2 border-b border-[#1A2640] flex items-center justify-between' },
+              e('span', { className: 'text-xs font-black uppercase tracking-wider text-white' }, 'Private Ad Chats'),
+              unreadCount > 0 ? e('span', { className: 'text-[10px] font-bold text-[#CCFF00]' }, `${unreadCount} Unread`) : null
+            ),
+
+            inboxItems.length === 0 ? e('div', { className: 'px-4 py-6 text-center text-xs text-slate-400' },
+              'No messages yet. Ask a question on any ad or wait for buyers to message your ads.'
+            ) : inboxItems.map(item =>
+              e('button', {
+                key: `${item.listingId}_${item.buyerId}`,
+                type: 'button',
+                onClick: () => {
+                  setShowInboxDropdown(false);
+                  if (onOpenThread) onOpenThread(item);
+                },
+                className: `w-full text-left px-4 py-3 hover:bg-[#111A2E] border-b border-[#1A2640]/60 transition-colors flex items-start gap-3 ${
+                  item.unreadCount > 0 ? 'bg-[#0052FF]/15' : ''
+                }`
+              },
+                e('div', { className: 'w-8 h-8 rounded-full bg-[#0052FF]/30 border border-[#3874FF]/60 text-[#CCFF00] font-bold flex items-center justify-center text-xs shrink-0 mt-0.5' },
+                  (item.otherName || 'S').charAt(0).toUpperCase()
+                ),
+                e('div', { className: 'min-w-0 flex-1' },
+                  e('div', { className: 'flex items-center justify-between gap-2' },
+                    e('span', { className: 'font-bold text-white text-xs truncate' },
+                      `${item.isSeller ? 'Buyer' : 'Seller'}: ${item.otherName}`
+                    ),
+                    item.unreadCount > 0 ? e('span', {
+                      className: 'px-1.5 py-0.5 rounded bg-[#CCFF00] text-[#060911] text-[9px] font-black shrink-0'
+                    }, `${item.unreadCount} NEW`) : e('span', { className: 'text-[10px] text-slate-500 shrink-0' }, formatTimeAgo(item.lastAt))
+                  ),
+                  e('div', { className: 'text-[11px] text-blue-300 font-semibold truncate' }, item.listingTitle),
+                  e('div', { className: 'text-xs text-slate-400 truncate mt-0.5' }, item.lastMessage)
+                )
+              )
+            )
+          ) : null
         ) : null,
 
         currentUser ? e('div', { ref: userRef, className: 'relative' },
@@ -192,7 +261,7 @@ export const Header = ({
             e('div', { className: 'w-6 h-6 rounded-full bg-[#0052FF] text-[#CCFF00] font-black flex items-center justify-center text-[11px] border border-[#CCFF00]/60' },
               (currentUser.name || currentUser.email || 'U').charAt(0).toUpperCase()
             ),
-            e('span', { className: 'font-semibold text-white max-w-[110px] truncate' }, currentUser.name || currentUser.email),
+            e('span', { className: 'font-semibold text-white max-w-[100px] truncate' }, currentUser.name || currentUser.email),
             e(Icon, { name: 'ChevronDown', className: 'w-3.5 h-3.5 text-slate-400' })
           ),
 

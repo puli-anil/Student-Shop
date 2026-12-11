@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Header } from './components/Header.js';
 import { CategoryStrip } from './components/CategoryStrip.js';
 import { Footer } from './components/Footer.js';
@@ -11,7 +11,7 @@ import { PostAdPage } from './pages/PostAdPage.js';
 import { MyAdsPage } from './pages/MyAdsPage.js';
 import { AdminDashboardPage } from './pages/AdminDashboardPage.js';
 
-import { fetchCurrentUser, logoutUser } from './store.js';
+import { fetchCurrentUser, logoutUser, fetchInbox } from './store.js';
 
 const e = React.createElement;
 
@@ -27,8 +27,29 @@ export const App = () => {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [selectedListing, setSelectedListing] = useState(null);
+  const [initialChatBuyerId, setInitialChatBuyerId] = useState('');
   const [editingListing, setEditingListing] = useState(null);
   const [authModal, setAuthModal] = useState({ open: false, mode: 'login' });
+
+  const [inboxData, setInboxData] = useState({ unreadCount: 0, items: [], total: 0 });
+
+  const refreshInbox = useCallback(async (userOverride) => {
+    const activeUser = userOverride === undefined ? currentUser : userOverride;
+    if (!activeUser) {
+      setInboxData({ unreadCount: 0, items: [], total: 0 });
+      return;
+    }
+    try {
+      const data = await fetchInbox({ page: 1, limit: 8 });
+      setInboxData({
+        unreadCount: data.unreadCount || 0,
+        items: data.items || [],
+        total: data.total || 0
+      });
+    } catch {
+      // Ignore transient network errors during background poll
+    }
+  }, [currentUser]);
 
   useEffect(() => {
     let mounted = true;
@@ -39,6 +60,9 @@ export const App = () => {
         if (user?.role === 'SUPER_ADMIN' && window.location.pathname === '/admin') {
           setRoute('admin');
         }
+        if (user) {
+          refreshInbox(user);
+        }
       })
       .finally(() => {
         if (mounted) setAuthReady(true);
@@ -46,8 +70,23 @@ export const App = () => {
     return () => { mounted = false; };
   }, []);
 
+  // Foreground-only lightweight message polling every 20s when logged in
+  useEffect(() => {
+    if (!currentUser) return undefined;
+    const poll = () => {
+      if (document.visibilityState === 'visible') {
+        refreshInbox();
+      }
+    };
+    const timer = setInterval(poll, 20000);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', poll);
+    };
+  }, [currentUser, refreshInbox]);
+
   const navigate = target => {
-    // Strictly guard protected routes
     if (target === 'admin') {
       if (currentUser?.role !== 'SUPER_ADMIN') {
         setRoute('home');
@@ -64,6 +103,9 @@ export const App = () => {
     if (target !== 'post') {
       setEditingListing(null);
     }
+    if (target !== 'detail') {
+      setInitialChatBuyerId('');
+    }
     setRoute(target);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -75,7 +117,7 @@ export const App = () => {
   const handleLoginSuccess = (user, redirectTo) => {
     setCurrentUser(user);
     setAuthModal({ open: false, mode: 'login' });
-    // Requirement: Super Admin redirects directly to Admin Dashboard; normal students redirect to Home Page
+    refreshInbox(user);
     if (user?.role === 'SUPER_ADMIN' || redirectTo === 'admin') {
       setRoute('admin');
     } else {
@@ -87,16 +129,31 @@ export const App = () => {
   const handleLogout = async () => {
     await logoutUser();
     setCurrentUser(null);
+    setInboxData({ unreadCount: 0, items: [], total: 0 });
     setEditingListing(null);
     setSelectedListing(null);
+    setInitialChatBuyerId('');
     setRoute('home');
   };
 
-  const handleSelectListing = item => {
+  const handleSelectListing = (item, buyerId = '') => {
     setReturnRoute(route === 'admin' || route === 'my-ads' ? route : 'home');
     setSelectedListing(item);
+    setInitialChatBuyerId(buyerId || '');
     setRoute('detail');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenThreadNotification = thread => {
+    if (!thread?.listingId) return;
+    handleSelectListing({
+      id: thread.listingId,
+      user_id: thread.sellerId || '',
+      title: thread.listingTitle || 'Marketplace Listing',
+      price: thread.listingPrice ?? 0,
+      status: thread.listingStatus || 'active',
+      image_url: thread.listingImage || ''
+    }, thread.buyerId || '');
   };
 
   const handleEditListing = item => {
@@ -118,7 +175,7 @@ export const App = () => {
       return e(AdminDashboardPage, {
         currentUser,
         onLogout: handleLogout,
-        onSelectListing: handleSelectListing,
+        onSelectListing: item => handleSelectListing(item),
         onNavigateHome: () => navigate('home')
       });
     }
@@ -127,10 +184,15 @@ export const App = () => {
       return e(ListingDetailPage, {
         listingId: selectedListing.id,
         initialListing: selectedListing,
+        initialBuyerId: initialChatBuyerId,
         currentUser,
-        onBack: () => navigate(returnRoute || 'home'),
+        onBack: () => {
+          refreshInbox();
+          navigate(returnRoute || 'home');
+        },
         onEditListing: handleEditListing,
-        onOpenAuth: handleOpenAuth
+        onOpenAuth: handleOpenAuth,
+        onChatUpdated: () => refreshInbox()
       });
     }
 
@@ -142,6 +204,7 @@ export const App = () => {
         onSaved: saved => {
           setEditingListing(null);
           setSelectedListing(saved);
+          setInitialChatBuyerId('');
           setRoute('detail');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         },
@@ -152,14 +215,18 @@ export const App = () => {
     if (route === 'my-ads') {
       return e(MyAdsPage, {
         currentUser,
+        inboxItems: inboxData.items,
         onUserUpdated: setCurrentUser,
-        onSelectListing: handleSelectListing,
+        onSelectListing: item => handleSelectListing(item),
         onEditListing: handleEditListing,
         onNavigate: navigate
       });
     }
 
     return e(HomePage, {
+      currentUser,
+      inboxData,
+      onOpenThread: handleOpenThreadNotification,
       selectedCampus,
       onCampusChange: setSelectedCampus,
       selectedHostel,
@@ -169,7 +236,7 @@ export const App = () => {
       searchQuery,
       onSearchChange: setSearchQuery,
       onNavigate: navigate,
-      onSelectListing: handleSelectListing
+      onSelectListing: item => handleSelectListing(item)
     });
   };
 
@@ -184,6 +251,8 @@ export const App = () => {
       onSearchSubmit: () => navigate('home'),
       onNavigate: navigate,
       currentUser,
+      inboxData,
+      onOpenThread: handleOpenThreadNotification,
       onOpenAuth: handleOpenAuth,
       onLogout: handleLogout
     }),
@@ -212,6 +281,7 @@ export const App = () => {
       currentRoute: route,
       onNavigate: navigate,
       currentUser,
+      unreadCount: inboxData.unreadCount || 0,
       onOpenAuth: handleOpenAuth,
       onLogout: handleLogout
     }),

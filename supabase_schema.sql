@@ -71,16 +71,32 @@ CREATE TABLE IF NOT EXISTS admin_logs (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- 4. Private 1-on-1 Buyer-Seller Messages (Scoped to listing_id + buyer_id)
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY,
+  listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+  buyer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  seller_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  is_read BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Enable Row Level Security (Deny direct anonymous access to sensitive tables)
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE listings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Deny anon users" ON users;
 CREATE POLICY "Deny anon users" ON users FOR ALL USING (false) WITH CHECK (false);
 
 DROP POLICY IF EXISTS "Deny anon admin_logs" ON admin_logs;
 CREATE POLICY "Deny anon admin_logs" ON admin_logs FOR ALL USING (false) WITH CHECK (false);
+
+DROP POLICY IF EXISTS "Deny anon messages" ON messages;
+CREATE POLICY "Deny anon messages" ON messages FOR ALL USING (false) WITH CHECK (false);
 
 DROP POLICY IF EXISTS "Deny direct anon listings writes" ON listings;
 DROP POLICY IF EXISTS "Public read active listings" ON listings;
@@ -93,6 +109,10 @@ CREATE INDEX IF NOT EXISTS idx_listings_status_created ON listings(status, creat
 CREATE INDEX IF NOT EXISTS idx_listings_campus ON listings(campus);
 CREATE INDEX IF NOT EXISTS idx_listings_user_id ON listings(user_id);
 CREATE INDEX IF NOT EXISTS idx_admin_logs_created ON admin_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(listing_id, buyer_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_messages_seller ON messages(seller_id, is_read, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_buyer ON messages(buyer_id, is_read, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at);
 
 -- 4. Create Cloud Object Storage Bucket for Product Images (Max 2 MB, JPG/PNG/WEBP)
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

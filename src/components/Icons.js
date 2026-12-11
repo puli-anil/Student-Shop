@@ -193,6 +193,10 @@ export const Icon = ({ name, className = 'w-5 h-5', ...props }) => {
       return e('svg', iconProps,
         e('circle', { cx: "12", cy: "12", r: "10" }), e('path', { d: "m9 12 2 2 4-4" })
       );
+    case 'MessageCircle':
+      return e('svg', iconProps,
+        e('path', { d: "M7.9 20A9 9 0 1 0 4 16.1L2 22Z" })
+      );
     default:
       return e('svg', iconProps, e('circle', { cx: "12", cy: "12", r: "10" }));
   }

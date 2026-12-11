@@ -42,6 +42,7 @@ const API_ROUTES = {
   '/api/auth': require('./api/auth.js'),
   '/api/upload': require('./api/upload.js'),
   '/api/listings': require('./api/listings.js'),
+  '/api/messages': require('./api/messages.js'),
   '/api/profile': require('./api/profile.js'),
   '/api/admin': require('./api/admin.js')
 };

@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Icon } from '../components/Icons.js';
 import { CATEGORIES } from '../seedData.js';
 import {
   fetchListingById,
-  inquireListing,
+  fetchAdChat,
+  sendPrivateMessage,
   updateListing,
   deleteListing
 } from '../store.js';
@@ -20,18 +21,33 @@ const e = React.createElement;
 export const ListingDetailPage = ({
   listingId,
   initialListing,
+  initialBuyerId = '',
   currentUser,
   onBack,
   onEditListing,
-  onOpenAuth
+  onOpenAuth,
+  onChatUpdated
 }) => {
   const [listing, setListing] = useState(initialListing || null);
   const [loading, setLoading] = useState(!initialListing);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
-  const [sending, setSending] = useState(false);
-  const [inquiryFeedback, setInquiryFeedback] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
+
+  // Private per-ad chat state
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatError, setChatError] = useState('');
+  const [sellerThreads, setSellerThreads] = useState([]);
+  const [activeBuyerId, setActiveBuyerId] = useState(initialBuyerId || '');
+  const [counterparty, setCounterparty] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [chatFeedback, setChatFeedback] = useState('');
+  const chatScrollRef = useRef(null);
+
+  useEffect(() => {
+    setActiveBuyerId(initialBuyerId || '');
+  }, [initialBuyerId, listingId]);
 
   useEffect(() => {
     let active = true;
@@ -51,6 +67,71 @@ export const ListingDetailPage = ({
       });
     return () => { active = false; };
   }, [listingId]);
+
+  const isOwner = Boolean(currentUser && listing && currentUser.id === listing.user_id);
+
+  const loadChatData = useCallback(async (silent = false) => {
+    if (!currentUser || !listing?.id || !listing?.user_id) return;
+    if (!silent) setChatLoading(true);
+    setChatError('');
+
+    try {
+      if (isOwner) {
+        // Fetch seller's list of interested buyers on this ad
+        const listRes = await fetchAdChat({ listingId: listing.id });
+        const threads = listRes.threads || [];
+        setSellerThreads(threads);
+
+        const targetBuyer = activeBuyerId || (threads[0]?.buyerId || '');
+        if (targetBuyer) {
+          if (!activeBuyerId) setActiveBuyerId(targetBuyer);
+          const threadRes = await fetchAdChat({ listingId: listing.id, buyerId: targetBuyer });
+          setCounterparty(threadRes.counterparty || null);
+          setMessages(threadRes.messages || []);
+          onChatUpdated?.();
+        } else {
+          setCounterparty(null);
+          setMessages([]);
+        }
+      } else {
+        // Buyer strictly loads ONLY their own private thread with the seller
+        const buyerRes = await fetchAdChat({ listingId: listing.id });
+        setCounterparty(buyerRes.counterparty || null);
+        setMessages(buyerRes.messages || []);
+        onChatUpdated?.();
+      }
+    } catch (err) {
+      setChatError(err.message || 'Unable to load private chat.');
+    } finally {
+      if (!silent) setChatLoading(false);
+    }
+  }, [currentUser, listing?.id, isOwner, activeBuyerId]);
+
+  useEffect(() => {
+    if (currentUser && listing?.id && listing?.user_id) {
+      loadChatData();
+    } else {
+      setSellerThreads([]);
+      setMessages([]);
+    }
+  }, [currentUser, listing?.id, listing?.user_id, activeBuyerId, loadChatData]);
+
+  // Refresh open private chat every 15s while tab is visible
+  useEffect(() => {
+    if (!currentUser || !listing?.id || !listing?.user_id) return undefined;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadChatData(true);
+      }
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [currentUser, listing?.id, loadChatData]);
+
+  useEffect(() => {
+    if (chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [messages.length]);
 
   if (loading && !listing) {
     return e('div', { className: 'max-w-5xl mx-auto px-4 py-12' },
@@ -72,7 +153,6 @@ export const ListingDetailPage = ({
   const canManage = Boolean(
     currentUser && listing && (currentUser.id === listing.user_id || currentUser.role === 'SUPER_ADMIN')
   );
-  const isOwner = Boolean(currentUser && listing && currentUser.id === listing.user_id);
   const categoryName = CATEGORIES.find(c => c.id === listing.category)?.name || listing.category;
 
   const handleToggleSold = async () => {
@@ -95,6 +175,7 @@ export const ListingDetailPage = ({
     setActionBusy(true);
     try {
       await deleteListing(listing.id);
+      onChatUpdated?.();
       onBack();
     } catch (err) {
       alert(err.message || 'Could not delete advertisement.');
@@ -102,20 +183,36 @@ export const ListingDetailPage = ({
     }
   };
 
-  const handleInquire = async ev => {
+  const handleSendMessage = async ev => {
     ev.preventDefault();
     if (!currentUser) {
       onOpenAuth('login');
       return;
     }
+    const text = draft.trim();
+    if (text.length < 2) return;
+
     setSending(true);
-    setInquiryFeedback('');
+    setChatError('');
+    setChatFeedback('');
     try {
-      const res = await inquireListing({ listingId: listing.id, message: message.trim() });
-      setInquiryFeedback(res.message || 'Your message was sent to the seller!');
-      setMessage('');
+      const res = await sendPrivateMessage({
+        listingId: listing.id,
+        buyerId: isOwner ? activeBuyerId : undefined,
+        body: text
+      });
+      if (res.message) {
+        setMessages(prev => [...prev, res.message]);
+      }
+      setDraft('');
+      setChatFeedback(
+        res.emailSent
+          ? 'Sent privately & notified by email.'
+          : 'Sent privately in website chat.'
+      );
+      await loadChatData(true);
     } catch (err) {
-      setInquiryFeedback(err.message || 'Failed to send inquiry.');
+      setChatError(err.message || 'Failed to send message.');
     } finally {
       setSending(false);
     }
@@ -132,7 +229,7 @@ export const ListingDetailPage = ({
     ),
 
     e('div', { className: 'grid grid-cols-1 lg:grid-cols-12 gap-6' },
-      // Left Image & Description
+      // Left Image, Details & Owner Chat Panel
       e('div', { className: 'lg:col-span-7 space-y-5' },
         e('div', { className: 'bg-[#0C1220] border border-[#1A2640] rounded-2xl overflow-hidden aspect-[4/3] relative' },
           e('img', {
@@ -156,7 +253,7 @@ export const ListingDetailPage = ({
         )
       ),
 
-      // Right Info & Safe Contact Seller
+      // Right Info & Private Chat at the Posted Place
       e('div', { className: 'lg:col-span-5 space-y-5' },
         e('div', { className: 'bg-[#0C1220] border border-[#1A2640] rounded-2xl p-5 sm:p-6' },
           e('div', { className: 'flex items-center justify-between gap-2 mb-2' },
@@ -184,7 +281,7 @@ export const ListingDetailPage = ({
             )
           ),
 
-          // Public Safe Seller Box (never leaks private email/phone)
+          // Safe Public Seller Info
           e('div', { className: 'border-t border-[#1A2640] pt-4 mb-5 flex items-center gap-3' },
             e('div', { className: 'w-10 h-10 rounded-full bg-[#0052FF] text-white font-bold flex items-center justify-center flex-shrink-0' },
               (listing.seller_name || 'S').charAt(0).toUpperCase()
@@ -195,8 +292,8 @@ export const ListingDetailPage = ({
             )
           ),
 
-          // Owner / Admin Controls
-          canManage ? e('div', { className: 'space-y-2 pt-3 border-t border-[#1A2640]' },
+          // Owner / Admin Ad Management Controls
+          canManage ? e('div', { className: 'space-y-2 pt-3 border-t border-[#1A2640] mb-5' },
             e('div', { className: 'text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2' }, 'Manage Advertisement'),
             e('div', { className: 'grid grid-cols-2 gap-2' },
               e('button', {
@@ -225,35 +322,163 @@ export const ListingDetailPage = ({
             )
           ) : null,
 
-          // Contact Seller Form (only for logged-in buyers who aren't the owner, or prompt login)
-          !isOwner && listing.status === 'active' ? e('div', { className: 'pt-3 border-t border-[#1A2640]' },
-            e('h4', { className: 'text-xs font-bold uppercase tracking-wider text-slate-300 mb-2' }, 'Message Seller via Email'),
-            currentUser
-              ? e('form', { onSubmit: handleInquire, className: 'space-y-2.5' },
-                  e('textarea', {
-                    required: true,
-                    rows: 3,
-                    value: message,
-                    onChange: ev => setMessage(ev.target.value),
-                    placeholder: 'Hi, is this item still available? Where can we meet on campus?',
-                    className: 'w-full bg-[#060911] border border-[#1A2640] focus:border-[#0052FF] rounded-lg px-3 py-2 text-xs text-white outline-none resize-none'
-                  }),
-                  inquiryFeedback ? e('div', { className: 'text-xs text-[#CCFF00] font-medium' }, inquiryFeedback) : null,
-                  e('button', {
-                    type: 'submit',
-                    disabled: sending,
-                    className: 'w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-[#CCFF00] hover:bg-[#d9ff33] text-[#060911] font-extrabold text-xs'
-                  },
-                    e(Icon, { name: 'Send', className: 'w-3.5 h-3.5' }),
-                    sending ? 'Sending...' : 'Send Inquiry to Seller'
+          // PRIVATE CHAT DIRECTLY ON THIS POSTED AD
+          e('div', { className: 'pt-4 border-t border-[#1A2640]' },
+            e('div', { className: 'flex items-center justify-between mb-3' },
+              e('div', { className: 'flex items-center gap-2' },
+                e(Icon, { name: 'Lock', className: 'w-4 h-4 text-[#CCFF00]' }),
+                e('h4', { className: 'text-xs font-extrabold uppercase tracking-wider text-white' },
+                  isOwner ? 'Private Buyer Inquiries' : 'Private Chat with Seller'
+                )
+              ),
+              e('span', { className: 'text-[10px] font-semibold text-blue-300' }, '1-on-1 Private • 24h Auto-Delete')
+            ),
+
+            !currentUser ? e('button', {
+              type: 'button',
+              onClick: () => onOpenAuth('login'),
+              className: 'w-full py-2.5 rounded-xl bg-[#0052FF] hover:bg-[#2563EB] text-white font-bold text-xs shimmer-btn'
+            }, 'Login to Message Seller Privately')
+              : isOwner ? e('div', { className: 'space-y-3' },
+                  // Seller: Buyer selector list for this specific ad
+                  sellerThreads.length === 0 ? e('div', { className: 'bg-[#060911] border border-[#1A2640] rounded-xl p-4 text-center text-xs text-slate-400' },
+                    'No buyer messages on this ad yet. You will be notified on Home & via email when a buyer asks.'
+                  ) : e(React.Fragment, null,
+                    e('div', { className: 'space-y-1.5 max-h-36 overflow-y-auto' },
+                      sellerThreads.map(t =>
+                        e('button', {
+                          key: t.buyerId,
+                          type: 'button',
+                          onClick: () => setActiveBuyerId(t.buyerId),
+                          className: `w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 transition-colors ${
+                            activeBuyerId === t.buyerId
+                              ? 'bg-[#0052FF]/25 border-[#CCFF00] text-white'
+                              : 'bg-[#060911] border-[#1A2640] text-slate-300 hover:border-[#0052FF]'
+                          }`
+                        },
+                          e('div', { className: 'min-w-0' },
+                            e('div', { className: 'font-bold truncate' }, t.buyerName),
+                            e('div', { className: 'text-[11px] text-slate-400 truncate' }, t.lastMessage)
+                          ),
+                          t.unreadCount > 0 ? e('span', {
+                            className: 'px-1.5 py-0.5 rounded bg-[#CCFF00] text-[#060911] text-[9px] font-black shrink-0'
+                          }, `${t.unreadCount} NEW`) : null
+                        )
+                      )
+                    ),
+
+                    // Seller 1-on-1 Chat Window with selected buyer
+                    activeBuyerId ? e('div', { className: 'space-y-2.5 pt-2' },
+                      counterparty ? e('div', { className: 'text-[11px] font-semibold text-blue-300' },
+                        `Chatting privately with ${counterparty.name}${counterparty.college_name ? ` (${counterparty.college_name})` : ''}`
+                      ) : null,
+
+                      e('div', {
+                        ref: chatScrollRef,
+                        className: 'bg-[#060911] border border-[#1A2640] rounded-xl p-3 space-y-2 max-h-60 overflow-y-auto'
+                      },
+                        chatLoading && messages.length === 0
+                          ? e('p', { className: 'text-xs text-slate-400 text-center py-4' }, 'Loading messages...')
+                          : messages.map(m => {
+                              const isMine = m.sender_id === currentUser.id;
+                              return e('div', {
+                                key: m.id,
+                                className: `flex flex-col ${isMine ? 'items-end' : 'items-start'}`
+                              },
+                                e('div', {
+                                  className: `max-w-[85%] rounded-xl px-3 py-2 text-xs leading-relaxed ${
+                                    isMine
+                                      ? 'bg-[#0052FF] text-white'
+                                      : 'bg-[#0C1220] border border-[#1A2640] text-slate-200'
+                                  }`
+                                }, m.body),
+                                e('span', { className: 'text-[10px] text-slate-500 mt-0.5 px-1' }, formatTimeAgo(m.created_at))
+                              );
+                            })
+                      ),
+
+                      chatError ? e('div', { className: 'text-xs text-red-400' }, chatError) : null,
+                      chatFeedback ? e('div', { className: 'text-xs text-[#CCFF00]' }, chatFeedback) : null,
+
+                      e('form', { onSubmit: handleSendMessage, className: 'flex gap-2' },
+                        e('input', {
+                          type: 'text',
+                          required: true,
+                          minLength: 2,
+                          maxLength: 1000,
+                          value: draft,
+                          onChange: ev => setDraft(ev.target.value),
+                          placeholder: 'Type your reply to buyer...',
+                          className: 'flex-1 bg-[#060911] border border-[#1A2640] focus:border-[#0052FF] rounded-xl px-3 py-2 text-xs text-white outline-none'
+                        }),
+                        e('button', {
+                          type: 'submit',
+                          disabled: sending,
+                          className: 'px-4 py-2 rounded-xl bg-[#CCFF00] hover:bg-[#B5E600] text-[#060911] font-extrabold text-xs shrink-0'
+                        }, sending ? '...' : 'Reply')
+                      )
+                    ) : null
                   )
                 )
-              : e('button', {
-                  type: 'button',
-                  onClick: () => onOpenAuth('login'),
-                  className: 'w-full py-2.5 rounded-lg bg-[#0052FF] hover:bg-[#2563EB] text-white font-bold text-xs'
-                }, 'Login to Contact Seller')
-          ) : null
+              : e('div', { className: 'space-y-3' },
+                  // Buyer 1-on-1 Private Chat View
+                  e('div', {
+                    ref: chatScrollRef,
+                    className: 'bg-[#060911] border border-[#1A2640] rounded-xl p-3 space-y-2 max-h-60 overflow-y-auto'
+                  },
+                    chatLoading && messages.length === 0
+                      ? e('p', { className: 'text-xs text-slate-400 text-center py-4' }, 'Loading private chat...')
+                      : messages.length === 0
+                        ? e('p', { className: 'text-xs text-slate-400 text-center py-4' },
+                            'Ask the seller privately. Only you and the seller see this chat (notified via email & Home, auto-deletes after 24 hours).'
+                          )
+                        : messages.map(m => {
+                            const isMine = m.sender_id === currentUser.id;
+                            return e('div', {
+                              key: m.id,
+                              className: `flex flex-col ${isMine ? 'items-end' : 'items-start'}`
+                            },
+                              e('div', {
+                                className: `max-w-[85%] rounded-xl px-3 py-2 text-xs leading-relaxed ${
+                                  isMine
+                                    ? 'bg-[#0052FF] text-white'
+                                    : 'bg-[#0C1220] border border-[#CCFF00]/40 text-slate-200'
+                                }`
+                              }, m.body),
+                              e('span', { className: 'text-[10px] text-slate-500 mt-0.5 px-1' },
+                                `${isMine ? 'You' : (counterparty?.name || 'Seller')} • ${formatTimeAgo(m.created_at)}`
+                              )
+                            );
+                          })
+                  ),
+
+                  chatError ? e('div', { className: 'text-xs text-red-400' }, chatError) : null,
+                  chatFeedback ? e('div', { className: 'text-xs text-[#CCFF00]' }, chatFeedback) : null,
+
+                  listing.status === 'active'
+                    ? e('form', { onSubmit: handleSendMessage, className: 'flex gap-2' },
+                        e('input', {
+                          type: 'text',
+                          required: true,
+                          minLength: 2,
+                          maxLength: 1000,
+                          value: draft,
+                          onChange: ev => setDraft(ev.target.value),
+                          placeholder: messages.length > 0 ? 'Write follow-up message...' : 'Hi, is this still available?',
+                          className: 'flex-1 bg-[#060911] border border-[#1A2640] focus:border-[#0052FF] rounded-xl px-3 py-2 text-xs text-white outline-none'
+                        }),
+                        e('button', {
+                          type: 'submit',
+                          disabled: sending,
+                          className: 'px-4 py-2 rounded-xl bg-[#CCFF00] hover:bg-[#B5E600] text-[#060911] font-extrabold text-xs shrink-0 flex items-center gap-1'
+                        },
+                          e(Icon, { name: 'Send', className: 'w-3.5 h-3.5' }),
+                          sending ? '...' : 'Send'
+                        )
+                      )
+                    : e('p', { className: 'text-xs text-amber-300' }, 'This advertisement is no longer active.')
+                )
+          )
         )
       )
     )
