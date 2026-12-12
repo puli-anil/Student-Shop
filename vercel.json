@@ -2,7 +2,7 @@
   "version": 2,
   "rewrites": [
     {
-      "source": "/((?!api/|src/|googleda65890b07243f17\\.html).*)",
+      "source": "/((?!api/|src/|googleda65890b07243f17\\.html|sitemap\\.xml|robots\\.txt).*)",
       "destination": "/index.html"
     }
   ]

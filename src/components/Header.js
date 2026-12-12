@@ -48,7 +48,7 @@ export const Header = ({
     // Top Velocity Status Bar
     e('div', { className: 'bg-[#060911] border-b border-[#1A2640] px-4 py-1.5 text-center text-xs text-blue-300 font-semibold flex items-center justify-center gap-2' },
       e('span', { className: 'w-2 h-2 rounded-full bg-[#CCFF00] animate-pulse glow-acid' }),
-      '⚡ Hyperlocal Campus Marketplace • Meet on Campus • Verified Students Only'
+      '⚡ Student Shop • Meet on Campus • Verified Students Only'
     ),
 
     e('div', { className: 'max-w-7xl mx-auto px-4 py-3 flex flex-col md:flex-row items-center gap-3' },

@@ -238,16 +238,16 @@ export const HomePage = ({
       e('div', { className: 'relative z-10 max-w-3xl space-y-5' },
         e('div', { className: 'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0052FF]/20 border border-[#0052FF]/60 text-blue-300 text-xs font-bold tracking-wide' },
           e('span', { className: 'w-2.5 h-2.5 rounded-full bg-[#CCFF00] animate-pulse glow-acid' }),
-          e('span', null, `OFFICIAL CAMPUS VELOCITY • ${activeCampusObj ? activeCampusObj.name.toUpperCase() : 'ALL CAMPUSES'}`)
+          e('span', null, `STUDENT SHOP • ${activeCampusObj ? activeCampusObj.name.toUpperCase() : 'CAMPUS MARKETPLACE'}`)
         ),
 
         e('h1', { className: 'font-display font-black text-3xl sm:text-5xl lg:text-6xl text-white tracking-tight leading-[1.08]' },
-          'Buy, sell & trade across ',
-          e('span', { className: 'gradient-text-animated' }, activeCampusObj ? `${activeCampusObj.shortCode} campus.` : 'your campus.')
+          'Student Shop: ',
+          e('span', { className: 'gradient-text-animated' }, activeCampusObj ? `${activeCampusObj.shortCode} campus.` : 'your campus marketplace.')
         ),
 
         e('p', { className: 'text-slate-300 text-sm sm:text-base font-normal max-w-2xl leading-relaxed' },
-          'Verified hyperlocal student marketplace for Day Scholars, Hostellers & PGs. Trade calculators, textbooks, lab coats, bicycles, laptops, and hostel essentials safely on campus.'
+          'Student Shop is the verified campus marketplace for Day Scholars, Hostellers & PGs. Buy and sell calculators, textbooks, lab coats, bicycles, laptops, and hostel essentials safely on campus.'
         ),
 
         e('div', { className: 'pt-2 flex flex-wrap items-center gap-3.5' },
